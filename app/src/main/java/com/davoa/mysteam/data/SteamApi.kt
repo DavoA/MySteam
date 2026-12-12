@@ -507,7 +507,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             runCatching {
                 val o = JSONObject(get("$API/ISteamUserStats/GetPlayerAchievements/v1/?appid=$appId&key=$key&steamid=$steamId"))
                 o.optJSONObject("playerstats")?.optJSONArray("achievements").objects()
-                    .associate { it.optString("apiname") to (it.optInt("achieved") == 1 to it.optLong("unlocktime")) }
+                    .associate { it.optString("apiname") to ((it.optInt("achieved") == 1) to it.optLong("unlocktime")) }
             }.getOrDefault(emptyMap())
         }
         val global = async {
