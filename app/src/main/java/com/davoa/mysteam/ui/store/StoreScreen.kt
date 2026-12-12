@@ -71,7 +71,8 @@ fun StoreScreen(nav: NavController) {
                 else runCatching { Graph.api.wishlistGames(id).filter { it.discount > 0 }.sortedByDescending { it.discount } }
                     .getOrDefault(emptyList())
             }
-            StoreData(featured.await(), cheap.await(), popular.await(), wish.await())
+            val free = async { runCatching { Graph.api.freeNow() }.getOrDefault(emptyList()) }
+            StoreData(featured.await(), cheap.await(), popular.await(), wish.await(), free.await())
         }
     }
     val open: (Game, String, String?) -> Unit = { g, tag, img -> nav.navigate(Routes.game(g.appId, tag, img)) }
@@ -104,6 +105,9 @@ private fun StoreContent(data: StoreData, region: Region, nav: NavController, op
         }
         if (data.wishSale.isNotEmpty()) {
             item { GameRow("Скидки из твоего вишлиста", data.wishSale, "wishsale", open = open) }
+        }
+        if (data.freeNow.isNotEmpty()) {
+            item { GameRow("Бесплатно навсегда — успей забрать", data.freeNow, "free", open = open) }
         }
         if (data.cheap.isNotEmpty()) {
             item {

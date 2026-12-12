@@ -3,19 +3,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8" android:translateY="4">
+    <!-- controller body -->
     <path
-        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z"
-        android:strokeWidth="4"
-        android:strokeColor="#FF66C0F4"
-        android:fillColor="#00000000" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,40 H70 C78,40 82,46 84,54 L88,68 C89,73 85,77 80,75 C77,74 75,71 72,68 L68,64 H40 L36,68 C33,71 31,74 28,75 C23,77 19,73 20,68 L24,54 C26,46 30,40 38,40 Z" />
+    <!-- d-pad -->
     <path
-        android:pathData="M40,66 L40,43 L54,57 L68,43 L68,66"
-        android:strokeWidth="6.5"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
+        android:fillColor="#FF2B2A6E"
+        android:pathData="M35,46 h4 v3.5 h3.5 v4 h-3.5 v3.5 h-4 v-3.5 h-3.5 v-4 h3.5 z" />
+    <!-- buttons -->
     <path
-        android:pathData="M74,30 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
-        android:fillColor="#FFBEEE11" />
+        android:fillColor="#FF1A9FFF"
+        android:pathData="M70,48 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <path
+        android:fillColor="#FFFF2BD6"
+        android:pathData="M76,54 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <path
+        android:fillColor="#FFBEEE11"
+        android:pathData="M64,54 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <!-- sparkle -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,22 L56,29 L63,31 L56,33 L54,40 L52,33 L45,31 L52,29 Z" />
+    </group>
 </vector>

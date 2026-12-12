@@ -30,7 +30,17 @@ import java.util.concurrent.TimeUnit
 class SteamApi(context: Context, private val prefs: Prefs) {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .cache(Cache(File(context.cacheDir, "http"), 30L * 1024 * 1024))
+        .cache(Cache(File(context.cacheDir, "http"), 60L * 1024 * 1024))
+        // Keep every response so the app can show the last data when there is no internet
+        .addNetworkInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (chain.request().method == "GET" && response.isSuccessful) {
+                response.newBuilder()
+                    .removeHeader("Pragma")
+                    .header("Cache-Control", "public, max-age=30")
+                    .build()
+            } else response
+        }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
@@ -58,7 +68,22 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             builder.header("User-Agent", "MySteam/1.0 (Android)").header("Accept", "application/json")
         }
         val request = builder.build()
-        client.newCall(request).execute().use { response ->
+        val live = try {
+            client.newCall(request).execute()
+        } catch (e: IOException) {
+            // Offline: fall back to whatever we saved last time
+            val cached = client.newCall(
+                request.newBuilder().cacheControl(
+                    okhttp3.CacheControl.Builder().onlyIfCached().maxStale(30, TimeUnit.DAYS).build(),
+                ).build(),
+            ).execute()
+            if (cached.code == 504) {
+                cached.close()
+                throw e
+            }
+            cached
+        }
+        live.use { response ->
             if (response.code == 401 || response.code == 403) throw AuthException()
             if (!response.isSuccessful) throw IOException("Steam ответил ошибкой ${response.code}")
             response.body?.string() ?: throw IOException("Пустой ответ от Steam")
@@ -407,12 +432,65 @@ class SteamApi(context: Context, private val prefs: Prefs) {
 
     // ------------------------------------------------------------- wishlist
 
+    @Volatile private var wishCache: MutableSet<Int>? = null
+
     private suspend fun wishlistIds(steamId: String): List<Int> {
         val o = JSONObject(get("$API/IWishlistService/GetWishlist/v1/?steamid=$steamId"))
-        return o.optJSONObject("response")?.optJSONArray("items").objects()
+        val ids = o.optJSONObject("response")?.optJSONArray("items").objects()
             .sortedBy { it.optInt("priority", Int.MAX_VALUE) }
             .map { it.optInt("appid") }
             .filter { it != 0 }
+        wishCache = java.util.Collections.synchronizedSet(ids.toMutableSet())
+        return ids
+    }
+
+    suspend fun isWishlisted(steamId: String, appId: Int): Boolean =
+        (wishCache ?: wishlistIds(steamId).toSet()).contains(appId)
+
+    private suspend fun post(url: String, form: okhttp3.FormBody, cookie: String?): String = withContext(Dispatchers.IO) {
+        val builder = Request.Builder().url(url).post(form).header("User-Agent", USER_AGENT)
+        if (cookie != null) builder.header("Cookie", cookie)
+        client.newCall(builder.build()).execute().use { r ->
+            if (r.code == 401 || r.code == 403) throw IOException("Steam не пустил — войди заново через «Войти через Steam»")
+            if (!r.isSuccessful) throw IOException("Steam ответил ошибкой ${r.code}")
+            r.body?.string().orEmpty()
+        }
+    }
+
+    /** Adds a game to (or removes it from) your real Steam wishlist. Needs the in-app Steam login. */
+    suspend fun setWishlisted(appId: Int, add: Boolean) {
+        val form = okhttp3.FormBody.Builder().add("appid", appId.toString()).build()
+        val token = runCatching { webToken() }.getOrNull()
+        if (token != null) {
+            val method = if (add) "AddToWishlist" else "RemoveFromWishlist"
+            val ok = runCatching { post("$API/IWishlistService/$method/v1/?access_token=$token", form, null) }.isSuccess
+            if (ok) {
+                updateWishCache(appId, add)
+                return
+            }
+        }
+        val manager = runCatching { CookieManager.getInstance() }.getOrNull()
+        var cookies = manager?.getCookie("https://store.steampowered.com").orEmpty()
+        if (!cookies.contains("steamLoginSecure")) {
+            throw IOException("Чтобы менять вишлист, войди через кнопку «Войти через Steam» (в настройках: выйти и войти снова)")
+        }
+        var session = Regex("sessionid=([^;]+)").find(cookies)?.groupValues?.get(1)
+        if (session == null) {
+            session = (1..24).map { "0123456789abcdef".random() }.joinToString("")
+            cookies = "$cookies; sessionid=$session"
+        }
+        val body = okhttp3.FormBody.Builder().add("sessionid", session).add("appid", appId.toString()).build()
+        val path = if (add) "addtowishlist" else "removefromwishlist"
+        val answer = lenientJson(post("$STORE/api/$path", body, cookies))
+        if (answer == null || !answer.optBoolean("success", false)) {
+            throw IOException("Steam не изменил вишлист. Попробуй войти заново.")
+        }
+        updateWishCache(appId, add)
+    }
+
+    private fun updateWishCache(appId: Int, add: Boolean) {
+        val set = wishCache ?: java.util.Collections.synchronizedSet(mutableSetOf<Int>()).also { wishCache = it }
+        if (add) set.add(appId) else set.remove(appId)
     }
 
     private suspend fun getItems(ids: List<Int>): List<JSONObject> {
@@ -731,6 +809,169 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             )
         }.filter { it.name.isNotBlank() }
         Library(marked + withPortraits(sharedOnly), familyKnown = true, inFamily = true)
+    }
+
+    // ---------------------------------------------------------- discovery
+
+    /** "More like this" from the store's recommendation page. */
+    suspend fun similar(appId: Int): List<Game> {
+        val html = get("$STORE/recommended/morelike/app/$appId/")
+        val ids = Regex("data-ds-appid=\"(\\d+)\"").findAll(html)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .filter { it != appId }
+            .distinct()
+            .take(24)
+            .toList()
+        if (ids.isEmpty()) return emptyList()
+        val items = storeItems(ids)
+        return ids.mapNotNull { items[it] }
+    }
+
+    /** Games that are free to keep right now (100% off). */
+    suspend fun freeNow(): List<Game> {
+        val json = JSONObject(get("$STORE/search/results/?query&start=0&count=30&infinite=1&maxprice=free&specials=1&cc=$cc&l=$lang"))
+        val rows = json.optString("results_html").split("<a href=").filter { it.contains("search_result_row") }
+        return rows.mapNotNull { parseSearchRow(it) }
+    }
+
+    /** The same game's price in other Steam regions. */
+    suspend fun regionPrices(appId: Int): List<RegionPrice> = coroutineScope {
+        val regions = listOf(
+            "am" to "Армения", "us" to "США", "ru" to "Россия", "kz" to "Казахстан", "tr" to "Турция",
+            "ar" to "Аргентина", "ua" to "Украина", "de" to "Германия", "pl" to "Польша", "gb" to "Великобритания",
+            "br" to "Бразилия", "in" to "Индия", "jp" to "Япония",
+        )
+        regions.map { (code, title) ->
+            async {
+                runCatching {
+                    val o = JSONObject(get("$STORE/api/appdetails?appids=$appId&cc=$code&filters=price_overview"))
+                    val p = o.optJSONObject(appId.toString())?.optJSONObject("data")?.optJSONObject("price_overview")
+                    RegionPrice(title, p?.optString("final_formatted"), p?.optInt("discount_percent") ?: 0)
+                }.getOrElse { RegionPrice(title, null, 0) }
+            }
+        }.awaitAll()
+    }
+
+    suspend fun badges(steamId: String, key: String): BadgeInfo {
+        val r = JSONObject(get("$API/IPlayerService/GetBadges/v1/?key=$key&steamid=$steamId")).optJSONObject("response")
+            ?: throw IOException("Значки скрыты")
+        val list = r.optJSONArray("badges").objects()
+        return BadgeInfo(
+            level = r.optInt("player_level"),
+            xp = r.optInt("player_xp"),
+            xpNeeded = r.optInt("player_xp_needed_to_level_up"),
+            xpCurrentLevel = r.optInt("player_xp_needed_current_level"),
+            badges = list.size,
+            gameBadges = list.filter { it.has("appid") }.map { it.optInt("appid") to it.optInt("level") },
+        )
+    }
+
+    /** What your friends played in the last two weeks. */
+    suspend fun friendsActivity(steamId: String, key: String): List<FriendActivity> = coroutineScope {
+        val friends = friends(steamId, key).take(60)
+        val limiter = kotlinx.coroutines.sync.Semaphore(5)
+        friends.map { f ->
+            async {
+                limiter.acquire()
+                try {
+                    val o = runCatching {
+                        JSONObject(get("$API/IPlayerService/GetRecentlyPlayedGames/v1/?key=$key&steamid=${f.steamId}&count=5"))
+                    }.getOrNull()
+                    val games = o?.optJSONObject("response")?.optJSONArray("games").objects().map { it.toOwned() }
+                    FriendActivity(f, games)
+                } finally {
+                    limiter.release()
+                }
+            }
+        }.awaitAll().filter { it.games.isNotEmpty() }.sortedByDescending { it.minutes2w }
+    }
+
+    /** Games both you and a friend have on your wishlists. */
+    suspend fun commonWishlist(me: String, friendId: String): List<Game> {
+        val mine = wishlistIds(me).toSet()
+        val o = JSONObject(get("$API/IWishlistService/GetWishlist/v1/?steamid=$friendId"))
+        val theirs = o.optJSONObject("response")?.optJSONArray("items").objects().map { it.optInt("appid") }
+        val both = theirs.filter { it in mine }
+        if (both.isEmpty()) return emptyList()
+        val items = HashMap<Int, Game>()
+        both.chunked(50).forEach { items.putAll(runCatching { storeItems(it) }.getOrDefault(emptyMap())) }
+        return both.mapNotNull { items[it] }
+    }
+
+    /** News from the games you play most and played recently, newest first. */
+    suspend fun myNewsFeed(steamId: String, key: String): List<FeedItem> = coroutineScope {
+        val recent = runCatching { recentGames(steamId, key) }.getOrDefault(emptyList())
+        val owned = (ownedCache?.values?.toList() ?: runCatching { ownedGames(steamId, key) }.getOrDefault(emptyList()))
+            .sortedByDescending { it.lastPlayed }.take(10)
+        val games = (recent + owned).distinctBy { it.appId }.take(14)
+        val limiter = kotlinx.coroutines.sync.Semaphore(5)
+        games.map { g ->
+            async {
+                limiter.acquire()
+                try {
+                    runCatching { news(g.appId) }.getOrDefault(emptyList()).take(3).map { FeedItem(g.appId, g.name, it) }
+                } finally {
+                    limiter.release()
+                }
+            }
+        }.awaitAll().flatten().sortedByDescending { it.news.date }
+    }
+
+    /** Your played games ranked by how close they are to 100% achievements. */
+    suspend fun hunt(steamId: String, key: String): Pair<List<HuntItem>, Int> = coroutineScope {
+        val owned = library(steamId, key).games.filter { it.mine != false && it.minutes >= 30 }
+            .sortedByDescending { it.lastPlayed }.take(80)
+        val limiter = kotlinx.coroutines.sync.Semaphore(5)
+        val items = owned.map { g ->
+            async {
+                limiter.acquire()
+                try {
+                    runCatching {
+                        val o = JSONObject(get("$API/ISteamUserStats/GetPlayerAchievements/v1/?appid=${g.appId}&key=$key&steamid=$steamId"))
+                        val list = o.optJSONObject("playerstats")?.optJSONArray("achievements").objects()
+                        if (list.isEmpty()) null
+                        else HuntItem(g.appId, g.name, list.count { it.optInt("achieved") == 1 }, list.size, g.minutes)
+                    }.getOrNull()
+                } finally {
+                    limiter.release()
+                }
+            }
+        }.awaitAll().filterNotNull()
+        val perfect = items.count { it.achieved == it.total }
+        items.filter { it.achieved < it.total && it.achieved > 0 }.sortedByDescending { it.percent } to perfect
+    }
+
+    /** A "year in review" built from your library and achievement unlock dates. */
+    suspend fun yearRecap(steamId: String, key: String, year: Int): YearRecap = coroutineScope {
+        val games = library(steamId, key).games.filter { it.mine != false }
+        val start = java.time.LocalDate.of(year, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+        val end = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+        val played = games.filter { it.lastPlayed in start until end }.sortedByDescending { it.minutes }
+        val limiter = kotlinx.coroutines.sync.Semaphore(5)
+        val perGame = played.take(30).map { g ->
+            async {
+                limiter.acquire()
+                try {
+                    runCatching {
+                        val o = JSONObject(get("$API/ISteamUserStats/GetPlayerAchievements/v1/?appid=${g.appId}&key=$key&steamid=$steamId"))
+                        val list = o.optJSONObject("playerstats")?.optJSONArray("achievements").objects()
+                        val thisYear = list.count { it.optInt("achieved") == 1 && it.optLong("unlocktime") in start until end }
+                        val perfect = list.isNotEmpty() && list.all { it.optInt("achieved") == 1 }
+                        Triple(g.name, thisYear, perfect)
+                    }.getOrNull()
+                } finally {
+                    limiter.release()
+                }
+            }
+        }.awaitAll().filterNotNull()
+        YearRecap(
+            year = year,
+            playedGames = played,
+            achievements = perGame.sumOf { it.second },
+            achievementsByGame = perGame.filter { it.second > 0 }.sortedByDescending { it.second }.take(5).map { it.first to it.second },
+            perfectGames = perGame.count { it.third },
+            totalMinutes = played.sumOf { it.minutes },
+        )
     }
 
     // -------------------------------------------------------------- friends

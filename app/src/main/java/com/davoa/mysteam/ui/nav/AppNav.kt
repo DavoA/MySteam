@@ -46,6 +46,7 @@ import com.davoa.mysteam.ui.common.LocalNavAnimScope
 import com.davoa.mysteam.ui.common.LocalSharedScope
 import com.davoa.mysteam.ui.common.bounceClick
 import com.davoa.mysteam.ui.extra.CalendarScreen
+import com.davoa.mysteam.ui.more.*
 import com.davoa.mysteam.ui.extra.CompareAchievementsScreen
 import com.davoa.mysteam.ui.extra.FriendScreen
 import com.davoa.mysteam.ui.extra.FriendsScreen
@@ -84,6 +85,15 @@ object Routes {
     const val FRIENDS = "friends"
     const val FRIEND = "friend/{friendId}"
     const val COMPARE = "compare/{friendId}/{appId}"
+    const val YEAR = "year"
+    const val BACKLOG = "backlog"
+    const val SHELVES = "shelves"
+    const val SHELF = "shelf/{shelfId}"
+    const val HUNT = "hunt"
+    const val BADGES = "badges"
+    const val ACTIVITY = "activity"
+    const val FEED = "feed"
+    const val COMPARE_GAMES = "comparegames?first={first}"
 
     fun game(appId: Int, tag: String, img: String?) =
         "game/$appId?tag=${Uri.encode(tag)}&img=${Uri.encode(img.orEmpty())}"
@@ -95,6 +105,10 @@ object Routes {
     fun achievements(appId: Int) = "achievements/$appId"
 
     fun friend(id: String) = "friend/$id"
+
+    fun shelf(id: Long) = "shelf/$id"
+
+    fun compareGames(first: Int = 0) = "comparegames?first=$first"
 
     fun compareAchievements(friendId: String, appId: Int) = "compare/$friendId/$appId"
 }
@@ -230,6 +244,26 @@ fun AppRoot() {
                         }
                     }
                     composable(Routes.CALENDAR) { NavScope(this) { CalendarScreen(nav) } }
+                    composable(Routes.YEAR) { NavScope(this) { YearScreen(nav) } }
+                    composable(Routes.BACKLOG) { NavScope(this) { BacklogScreen(nav) } }
+                    composable(Routes.SHELVES) { NavScope(this) { ShelvesScreen(nav) } }
+                    composable(
+                        Routes.SHELF,
+                        arguments = listOf(navArgument("shelfId") { type = NavType.LongType }),
+                    ) { e -> NavScope(this) { ShelfScreen(nav, e.arguments?.getLong("shelfId") ?: 0L) } }
+                    composable(Routes.HUNT) { NavScope(this) { HuntScreen(nav) } }
+                    composable(Routes.BADGES) { NavScope(this) { BadgesScreen(nav) } }
+                    composable(Routes.ACTIVITY) { NavScope(this) { ActivityScreen(nav) } }
+                    composable(Routes.FEED) { NavScope(this) { NewsFeedScreen(nav) } }
+                    composable(
+                        Routes.COMPARE_GAMES,
+                        arguments = listOf(
+                            navArgument("first") {
+                                type = NavType.IntType
+                                defaultValue = 0
+                            },
+                        ),
+                    ) { e -> NavScope(this) { CompareGamesScreen(nav, e.arguments?.getInt("first") ?: 0) } }
                     composable(Routes.PICK) { NavScope(this) { PickGameScreen(nav) } }
                     composable(Routes.STATS) { NavScope(this) { StatsScreen(nav) } }
                     composable(Routes.FRIENDS) { NavScope(this) { FriendsScreen(nav) } }

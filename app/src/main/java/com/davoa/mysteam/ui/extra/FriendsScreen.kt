@@ -221,6 +221,31 @@ fun FriendScreen(nav: NavController, friendId: String) {
                             }
                         }
                         item {
+                            val cw = rememberAsync("cw-$friendId") { Graph.api.commonWishlist(id, friendId) }
+                            val both = (cw.state as? Load.Ready)?.data.orEmpty()
+                            if (both.isNotEmpty()) {
+                                Column {
+                                    SectionHeader("Хотите оба · ${both.size}")
+                                    Text(
+                                        "Игры из ваших вишлистов — можно взять вместе на распродаже",
+                                        color = p.textMuted,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        itemsIndexed(both, key = { _, g -> g.appId }) { i, g ->
+                                            GameCapsule(g, "cw", i, width = 200.dp) {
+                                                nav.navigate(Routes.game(g.appId, "cw", g.images.firstOrNull()))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
                             Column {
                                 SectionHeader("Общие игры")
                                 LazyRow(

@@ -16,7 +16,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.MilitaryTech
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Event
@@ -222,7 +230,15 @@ private fun ProfileContent(b: ProfileBundle, nav: NavController, hasKey: Boolean
                 if (b.owned != null) {
                     MenuRow(Icons.Rounded.GridView, "Библиотека", "${b.owned.size} игр") { nav.navigate(Routes.LIBRARY) }
                 }
+                MenuRow(Icons.Rounded.AutoAwesome, "Итоги года", null) { nav.navigate(Routes.YEAR) }
                 MenuRow(Icons.Rounded.BarChart, "Моя статистика", null) { nav.navigate(Routes.STATS) }
+                MenuRow(Icons.Rounded.EmojiEvents, "Охота на 100%", null) { nav.navigate(Routes.HUNT) }
+                MenuRow(Icons.Rounded.MilitaryTech, "Уровень и значки", null) { nav.navigate(Routes.BADGES) }
+                MenuRow(Icons.Rounded.Flag, "Бэклог", null) { nav.navigate(Routes.BACKLOG) }
+                MenuRow(Icons.Rounded.Bookmarks, "Полки", null) { nav.navigate(Routes.SHELVES) }
+                MenuRow(Icons.Rounded.Newspaper, "Новости моих игр", null) { nav.navigate(Routes.FEED) }
+                MenuRow(Icons.Rounded.Groups, "Активность друзей", null) { nav.navigate(Routes.ACTIVITY) }
+                MenuRow(Icons.Rounded.CompareArrows, "Сравнить игры", null) { nav.navigate(Routes.compareGames()) }
                 MenuRow(Icons.Rounded.Casino, "Во что поиграть?", null) { nav.navigate(Routes.PICK) }
                 MenuRow(Icons.Rounded.Group, "Друзья", null) { nav.navigate(Routes.FRIENDS) }
                 MenuRow(Icons.Rounded.Event, "Календарь распродаж", null) { nav.navigate(Routes.CALENDAR) }

@@ -175,6 +175,9 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
     }
     val reviewsVm: ReviewsVM = viewModel(key = "reviews-$appId") { ReviewsVM(appId) }
     val details = (detailsVm.state as? Load.Ready)?.data
+    LaunchedEffect(details) {
+        details?.let { Graph.local.recordPrice(appId, it.priceCents, it.currency) }
+    }
     val listState = rememberLazyListState()
     val uri = LocalUriHandler.current
     val context = LocalContext.current
@@ -248,9 +251,10 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
                     reviews = reviewsVm,
                     onShot = { i -> nav.navigate(Routes.viewer(appId, i)) },
                     onMovie = { url, title -> nav.navigate(Routes.player(url, title)) },
-                    onGame = { g -> nav.navigate(Routes.game(g.appId, "dlc", g.images.firstOrNull())) },
+                    onGame = { g -> nav.navigate(Routes.game(g.appId, "rel", g.images.firstOrNull())) },
                     onAchievements = { nav.navigate(Routes.achievements(appId)) },
                     onLink = { url -> runCatching { uri.openUri(url) } },
+                    onCompare = { nav.navigate(Routes.compareGames(appId)) },
                 )
             }
         }
@@ -276,6 +280,8 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
                     .padding(horizontal = 12.dp)
                     .graphicsLayer { alpha = barAlpha },
             )
+            WishlistHeart(appId)
+            Spacer(Modifier.width(8.dp))
             RoundIconButton(Icons.Rounded.Share) {
                 val link = "https://store.steampowered.com/app/$appId"
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -312,14 +318,17 @@ private fun LazyListScope.detailsContent(
     onGame: (Game) -> Unit,
     onAchievements: () -> Unit,
     onLink: (String) -> Unit,
+    onCompare: () -> Unit,
 ) {
     item(key = "title") { TitleBlock(d) }
+    item(key = "actions") { GameActions(d, onCompare) }
     item(key = "stats") { StatsRow(d, summary, players) }
     if (my != null) {
         item(key = "my") { MyProgressCard(my, d.achievementsTotal, onAchievements) }
     }
     if (!d.isFree && d.priceCents != null) {
         item(key = "watch") { PriceWatchRow(d) }
+        item(key = "history") { PriceHistoryCard(d.appId) }
     }
     if (d.reqMin != null || d.reqRec != null) {
         item(key = "pc") { PcCheckCard(d) }
@@ -340,7 +349,7 @@ private fun LazyListScope.detailsContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     itemsIndexed(dlc, key = { _, g -> g.appId }) { i, g ->
-                        GameCapsule(g, "dlc", i, width = 200.dp) { onGame(g) }
+                        GameCapsule(g, "rel", i, width = 200.dp) { onGame(g) }
                     }
                 }
             }
@@ -350,7 +359,11 @@ private fun LazyListScope.detailsContent(
         item(key = "newsHeader") { SectionHeader("Новости") }
         items(news.take(4), key = { "news-" + it.url + it.date }) { n -> NewsCard(n) { onLink(n.url) } }
     }
+    item(key = "similar") { SimilarRow(d.appId, onGame) }
     item(key = "info") { InfoCard(d) }
+    if (!d.isFree) {
+        item(key = "regions") { RegionPricesCard(d.appId) }
+    }
     if (d.reqMin != null || d.reqRec != null) {
         item(key = "req") {
             ExpandCard("Системные требования") {

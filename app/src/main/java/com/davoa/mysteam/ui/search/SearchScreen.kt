@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -138,6 +139,21 @@ fun SearchScreen(nav: NavController) {
     val query by vm.query.collectAsState()
     val filters by vm.filters.collectAsState()
     var sheet by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Point the camera at a box, poster or screen — the title is read with on-device text recognition
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview(),
+    ) { bitmap ->
+        if (bitmap != null) {
+            com.davoa.mysteam.ui.search.TitleScanner.read(bitmap) { title ->
+                if (title.isNullOrBlank()) {
+                    android.widget.Toast.makeText(context, "Не смог прочитать название — попробуй ближе", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    vm.query.value = title
+                }
+            }
+        }
+    }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
@@ -188,6 +204,19 @@ fun SearchScreen(nav: NavController) {
                 )
                 Spacer(Modifier.width(10.dp))
             }
+            Icon(
+                Icons.Rounded.PhotoCamera,
+                "Сканировать название",
+                tint = p.textMuted,
+                modifier = Modifier
+                    .bounceClick {
+                        runCatching { camera.launch(null) }.onFailure {
+                            android.widget.Toast.makeText(context, "Нет приложения камеры", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .padding(horizontal = 6.dp),
+            )
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier
                     .bounceClick { sheet = true }

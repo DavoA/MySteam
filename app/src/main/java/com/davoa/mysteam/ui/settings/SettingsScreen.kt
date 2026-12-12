@@ -226,6 +226,25 @@ fun SettingsScreen(nav: NavController) {
                     Text("Для вишлиста нужен вход в Steam.", color = p.accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
                 Spacer(Modifier.height(10.dp))
+                val notifyNews by Graph.prefs.notifyNews.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Новости моих игр", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text("Пуш, когда в недавно запускавшейся игре вышло обновление или анонс", color = p.textMuted, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = notifyNews,
+                        onCheckedChange = { on ->
+                            Graph.prefs.setNotifyNews(on)
+                            if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                !com.davoa.mysteam.work.DealsWorker.canNotify(context)
+                            ) {
+                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 PillChip("Проверить сейчас", selected = false) { com.davoa.mysteam.work.DealsWorker.runNow(context) }
                 if (watches.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
@@ -257,7 +276,7 @@ fun SettingsScreen(nav: NavController) {
                     )
                 }
                 Text(
-                    "Виджет со скидками можно добавить на рабочий стол: удерживай пустое место → Виджеты → MySteam.",
+                    "Виджеты (скидки, отсчёт до распродажи, друзья в сети) — удерживай пустое место на рабочем столе → Виджеты → MySteam.",
                     color = p.textMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 10.dp),

@@ -34,5 +34,29 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/deals_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.SaleWidget"
+            android:exported="false"
+            android:label="MySteam: до распродажи">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sale_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FriendsWidget"
+            android:exported="false"
+            android:label="MySteam: друзья">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/friends_widget_info" />
+        </receiver>
     </application>
 </manifest>

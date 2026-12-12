@@ -10,11 +10,14 @@ object Graph {
         private set
     lateinit var api: SteamApi
         private set
+    lateinit var local: com.davoa.mysteam.data.LocalStore
+        private set
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         val app = context.applicationContext
         prefs = Prefs(app)
+        local = com.davoa.mysteam.data.LocalStore(app)
         api = SteamApi(app, prefs)
     }
 }

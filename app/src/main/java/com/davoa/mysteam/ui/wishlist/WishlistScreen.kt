@@ -12,7 +12,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,6 +100,8 @@ fun WishlistScreen(nav: NavController) {
                             }
                         }
                         val onSale = remember(all) { all.count { it.discount > 0 } }
+                        val plan by Graph.local.plan.collectAsState()
+                        val planned = all.filter { it.appId in plan }
                         LazyColumn(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 120.dp),
@@ -101,6 +109,7 @@ fun WishlistScreen(nav: NavController) {
                             item {
                                 WishSummary(all.size, onSale)
                             }
+                            item { BudgetCard(planned) }
                             item {
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -116,7 +125,7 @@ fun WishlistScreen(nav: NavController) {
                                 }
                             }
                             items(shown, key = { it.appId }) { g ->
-                                WishRow(g, Modifier.animateItem()) {
+                                WishRow(g, g.appId in plan, Modifier.animateItem()) {
                                     nav.navigate(Routes.game(g.appId, "wish", g.images.firstOrNull()))
                                 }
                             }
@@ -173,7 +182,7 @@ private fun SummaryTile(value: String, label: String, color: Color, modifier: Mo
 }
 
 @Composable
-private fun WishRow(game: Game, modifier: Modifier, onClick: () -> Unit) {
+private fun WishRow(game: Game, planned: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val p = palette
     var fetchedName by remember(game.appId) { mutableStateOf<String?>(null) }
     if (game.name.isBlank()) {
@@ -214,6 +223,65 @@ private fun WishRow(game: Game, modifier: Modifier, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             PriceTag(game)
+        }
+        Icon(
+            if (planned) Icons.Rounded.ShoppingCart else Icons.Rounded.AddShoppingCart,
+            "План покупок",
+            tint = if (planned) p.primary else p.textMuted,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable { Graph.local.togglePlan(game.appId) }
+                .padding(8.dp),
+        )
+    }
+}
+
+/** Sum of the games you plan to buy, at today's prices. */
+@Composable
+private fun BudgetCard(planned: List<Game>) {
+    val p = palette
+    val shape = RoundedCornerShape(p.radius + 6.dp)
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.surface)
+            .border(1.dp, p.primary.copy(alpha = 0.4f), shape)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.ShoppingCart, null, tint = p.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("План покупок", color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("${planned.size} игр", color = p.textMuted, fontSize = 13.sp)
+        }
+        if (planned.isEmpty()) {
+            Text(
+                "Нажми на тележку у игры, чтобы добавить её в план — тут посчитается сумма.",
+                color = p.textMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            val cents = planned.sumOf { it.priceCents ?: 0 }
+            val sample = planned.firstOrNull { it.finalPrice != null }?.finalPrice.orEmpty()
+            val symbol = sample.filter { !it.isDigit() && it != '.' && it != ',' && it != ' ' }.ifBlank { "" }
+            val sum = String.format(java.util.Locale.US, "%.2f", cents / 100.0)
+            val total = if (sample.trim().firstOrNull()?.isDigit() == false) "$symbol$sum" else "$sum $symbol"
+            val saved = planned.sumOf { g ->
+                val c = g.priceCents ?: 0
+                if (g.discount in 1..99) (c * 100 / (100 - g.discount)) - c else 0
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Итого сейчас: ${total.trim()}", color = p.text, fontWeight = FontWeight.Black, fontSize = 20.sp)
+            if (saved > 0) {
+                Text(
+                    "Экономия на скидках: ${String.format(java.util.Locale.US, "%.2f", saved / 100.0)} $symbol".trim(),
+                    color = p.positive,
+                    fontSize = 13.sp,
+                )
+            }
         }
     }
 }

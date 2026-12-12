@@ -2,6 +2,7 @@ package com.davoa.mysteam.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -35,6 +36,7 @@ private enum class Owner(val title: String) {
     ALL("Все"),
     MINE("Мои"),
     FAMILY("От семьи"),
+    BACKLOG("В бэклоге"),
 }
 
 private enum class LibSort(val title: String) {
@@ -116,6 +118,7 @@ fun LibraryScreen(nav: NavController) {
                         Owner.ALL -> lib.games
                         Owner.MINE -> lib.games.filter { it.mine != false }
                         Owner.FAMILY -> lib.games.filter { it.mine == false }
+                        Owner.BACKLOG -> lib.games.filter { it.appId in Graph.local.backlog.value }
                     }
                     val filtered = if (q.isEmpty()) byOwner else byOwner.filter { it.name.lowercase().contains(q) }
                     when (sort) {
@@ -135,7 +138,10 @@ fun LibraryScreen(nav: NavController) {
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                            ) {
                                 Owner.entries.forEach { o ->
                                     PillChip(o.title, owner == o) { owner = o }
                                 }

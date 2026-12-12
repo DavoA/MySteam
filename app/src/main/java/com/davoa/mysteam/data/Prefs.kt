@@ -181,4 +181,18 @@ class Prefs(context: Context) {
     }
 
     fun widgetTime(): Long = sp.getLong("widget_time", 0L)
+
+    fun widgetText(key: String): String = sp.getString("wt_$key", "") ?: ""
+
+    fun setWidgetText(key: String, value: String) {
+        sp.edit().putString("wt_$key", value).apply()
+    }
+
+    private val _notifyNews = MutableStateFlow(sp.getBoolean("notify_news", false))
+    val notifyNews: StateFlow<Boolean> = _notifyNews
+
+    fun setNotifyNews(value: Boolean) {
+        _notifyNews.value = value
+        sp.edit().putBoolean("notify_news", value).apply()
+    }
 }

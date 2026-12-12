@@ -48,6 +48,7 @@ data class StoreData(
     val cheap: List<Game>,
     val mostPlayed: List<Game> = emptyList(),
     val wishSale: List<Game> = emptyList(),
+    val freeNow: List<Game> = emptyList(),
 )
 
 data class DealsPage(val items: List<Game>, val raw: Int, val total: Int)
@@ -228,4 +229,34 @@ data class LibStats(
     val value: String?,
     val genres: List<Pair<String, Int>>,
     val rare: List<Pair<String, Achievement>>,
+)
+
+data class RegionPrice(val title: String, val price: String?, val discount: Int)
+
+data class BadgeInfo(
+    val level: Int,
+    val xp: Int,
+    val xpNeeded: Int,
+    val xpCurrentLevel: Int,
+    val badges: Int,
+    val gameBadges: List<Pair<Int, Int>>,
+)
+
+data class FriendActivity(val friend: Friend, val games: List<OwnedGame>) {
+    val minutes2w: Int get() = games.sumOf { it.minutes2w }
+}
+
+data class FeedItem(val appId: Int, val game: String, val news: NewsItem)
+
+data class HuntItem(val appId: Int, val name: String, val achieved: Int, val total: Int, val minutes: Int) {
+    val percent: Int get() = if (total == 0) 0 else achieved * 100 / total
+}
+
+data class YearRecap(
+    val year: Int,
+    val playedGames: List<OwnedGame>,
+    val achievements: Int,
+    val achievementsByGame: List<Pair<String, Int>>,
+    val perfectGames: Int,
+    val totalMinutes: Int,
 )

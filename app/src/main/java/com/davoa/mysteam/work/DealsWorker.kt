@@ -47,6 +47,41 @@ class DealsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         prefs.setWidgetDeals(onSale.take(6).map { WidgetDeal(it.name.ifBlank { "Игра ${it.appId}" }, it.discount, it.finalPrice.orEmpty()) })
         DealsWidget.updateAll(applicationContext)
 
+        val key = prefs.apiKey.value
+        // Friends widget
+        if (steamId != null && key.isNotBlank()) {
+            runCatching {
+                val friends = api.friends(steamId, key)
+                val online = friends.filter { it.online }
+                val lines = online.take(6).joinToString("\n") { f -> if (f.game != null) "🎮 ${f.name} — ${f.game}" else "🟢 ${f.name}" }
+                prefs.setWidgetText("friends", "В сети: ${online.size} из ${friends.size}\n$lines")
+            }
+        }
+        com.davoa.mysteam.widget.FriendsWidget.updateAll(applicationContext)
+        com.davoa.mysteam.widget.SaleWidget.updateAll(applicationContext)
+
+        // Price history for wishlist games and price alerts
+        runCatching {
+            val ids = (wishlist.map { it.appId } + prefs.watches.value.map { it.appId }).distinct().take(200)
+            if (ids.isNotEmpty()) {
+                api.prices(ids).forEach { (id, p) -> Graph.local.recordPrice(id, p.cents, p.currency) }
+            }
+        }
+
+        // Big updates in the games you play
+        if (prefs.notifyNews.value && steamId != null && key.isNotBlank()) {
+            runCatching {
+                api.recentGames(steamId, key).take(6).forEachIndexed { i, g ->
+                    val latest = runCatching { api.news(g.appId).firstOrNull() }.getOrNull() ?: return@forEachIndexed
+                    val seen = Graph.local.newsSeen(g.appId)
+                    if (seen != 0L && latest.date > seen && DealsWorker.canNotify(applicationContext)) {
+                        notify(applicationContext, 3000 + i, "${g.name}: ${latest.title}", latest.text.take(200))
+                    }
+                    if (latest.date > seen) Graph.local.setNewsSeen(g.appId, latest.date)
+                }
+            }
+        }
+
         if (!prefs.notify.value) return Result.success()
 
         // New or deeper wishlist discounts
@@ -128,7 +163,7 @@ class DealsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_launcher_mono)
                 .setContentTitle(title)
                 .setContentText(text.lineSequence().first())
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
