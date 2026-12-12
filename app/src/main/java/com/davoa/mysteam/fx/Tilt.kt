@@ -38,7 +38,7 @@ fun rememberTilt(enabled: Boolean): State<Offset> {
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        if (sensor != null) manager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
         onDispose { manager?.unregisterListener(listener) }
     }
     return state
