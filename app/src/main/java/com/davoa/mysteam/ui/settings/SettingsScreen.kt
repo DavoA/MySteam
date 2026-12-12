@@ -303,14 +303,20 @@ private fun ThemePreview(id: AppThemeId, selected: Boolean, onClick: () -> Unit)
                         .background(tp.primary),
                 )
             }
-            AnimatedVisibility(
-                visible = selected,
-                modifier = Modifier.align(Alignment.TopEnd),
-                enter = scaleIn(spring(dampingRatio = 0.4f)) + fadeIn(),
-                exit = scaleOut() + fadeOut(),
-            ) {
+            val check by animateFloatAsState(
+                if (selected) 1f else 0f,
+                spring(dampingRatio = 0.4f, stiffness = 400f),
+                label = "check",
+            )
+            if (check > 0.01f) {
                 Box(
                     Modifier
+                        .align(Alignment.TopEnd)
+                        .graphicsLayer {
+                            scaleX = check.coerceAtLeast(0f)
+                            scaleY = check.coerceAtLeast(0f)
+                            alpha = check.coerceIn(0f, 1f)
+                        }
                         .padding(4.dp)
                         .size(24.dp)
                         .clip(CircleShape)
