@@ -124,15 +124,23 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
     val hapticsOn by com.davoa.mysteam.Graph.prefs.haptics.collectAsState()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val style = palette.style
+    val pixel = style.shape == com.davoa.mysteam.ui.theme.CardShape.PIXEL
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+        targetValue = if (pressed) (if (style.tiltOnPress) 0.9f else 0.94f) else 1f,
+        animationSpec = if (pixel) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.45f, stiffness = 500f),
         label = "press",
+    )
+    val tilt by animateFloatAsState(
+        targetValue = if (pressed && style.tiltOnPress) -3f else 0f,
+        animationSpec = spring(dampingRatio = 0.35f, stiffness = 600f),
+        label = "tilt",
     )
     this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
+            rotationZ = tilt
         }
         .clickable(interactionSource = source, indication = null) {
             if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -297,7 +305,8 @@ fun GameCapsule(game: Game, tag: String, index: Int, width: Dp = 240.dp, onClick
                 .fillMaxWidth()
                 .aspectRatio(460f / 215f)
                 .sharedImage("img-$tag-${game.appId}")
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0))
+                .then(if (p.style.border > 1.dp) Modifier.border(p.style.border, p.outline, p.shape(0)) else Modifier),
             title = game.name,
         )
         Spacer(Modifier.height(8.dp))
@@ -335,9 +344,9 @@ fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = 
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            title,
+            themedTitle(title),
             color = p.text,
-            style = MaterialTheme.typography.titleLarge,
+            style = themedTitleStyle(MaterialTheme.typography.titleLarge),
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -362,12 +371,13 @@ fun PillChip(text: String, selected: Boolean, icon: ImageVector? = null, onClick
     val bg by animateColorAsState(if (selected) p.primary else p.surface, tween(260), label = "chipBg")
     val fg by animateColorAsState(if (selected) p.onPrimary else p.text, tween(260), label = "chipFg")
     val border by animateColorAsState(if (selected) Color.Transparent else p.outline, tween(260), label = "chipBorder")
+    val shape = p.pill()
     Row(
         Modifier
             .bounceClick(onClick)
-            .clip(CircleShape)
+            .clip(shape)
             .background(bg)
-            .border(1.dp, border, CircleShape)
+            .border(maxOf(1.dp, p.style.border * 0.6f), if (p.style.border > 1.dp && !selected) p.outline else border, shape)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -391,7 +401,7 @@ fun RoundIconButton(
         modifier
             .bounceClick(onClick)
             .size(42.dp)
-            .clip(CircleShape)
+            .clip(palette.pill())
             .background(container),
         contentAlignment = Alignment.Center,
     ) {
@@ -414,8 +424,8 @@ fun ScreenTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowS
             Spacer(Modifier.width(10.dp))
         }
         Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
+            themedTitle(title),
+            style = themedTitleStyle(MaterialTheme.typography.headlineSmall),
             color = palette.text,
             modifier = Modifier
                 .weight(1f)
@@ -448,7 +458,7 @@ fun ErrorView(message: String, modifier: Modifier = Modifier, onRetry: () -> Uni
 fun SkeletonBox(modifier: Modifier) {
     Box(
         modifier
-            .clip(RoundedCornerShape(palette.radius))
+            .clip(palette.shape(0))
             .shimmer(),
     )
 }
@@ -538,4 +548,28 @@ fun rememberCoverPalette(url: String?): com.davoa.mysteam.ui.theme.Palette {
         positive = primary,
     )
     return lerpPalette(base, tinted, t)
+}
+
+/** Title text as the theme wants it: prefix ("> ", "// ") and CAPS for retro themes, typed out in the terminal theme. */
+@Composable
+fun themedTitle(title: String): String {
+    val style = palette.style
+    val full = style.titlePrefix + if (style.upperTitles) title.uppercase() else title
+    if (!style.typewriter) return full
+    var shown by remember(full) { mutableIntStateOf(0) }
+    LaunchedEffect(full) {
+        while (shown < full.length) {
+            delay(28)
+            shown++
+        }
+    }
+    val cursor = if (shown < full.length) "█" else ""
+    return full.take(shown) + cursor
+}
+
+@Composable
+fun themedTitleStyle(base: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+    val p = palette
+    if (!p.style.glow) return base
+    return base.copy(shadow = androidx.compose.ui.graphics.Shadow(color = p.primary.copy(alpha = 0.85f), blurRadius = 18f))
 }

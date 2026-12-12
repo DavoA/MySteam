@@ -125,7 +125,7 @@ private fun FriendRow(f: Friend, index: Int, modifier: Modifier, onClick: () -> 
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +288,7 @@ private fun MiniStat(value: String, label: String, modifier: Modifier) {
     val p = palette
     Column(
         modifier
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -309,7 +309,7 @@ private fun CommonRow(g: CommonGame, maxMinutes: Int, index: Int, modifier: Modi
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +319,7 @@ private fun CommonRow(g: CommonGame, maxMinutes: Int, index: Int, modifier: Modi
             Modifier
                 .width(96.dp)
                 .aspectRatio(460f / 215f)
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
             title = g.name,
         )
         Spacer(Modifier.width(12.dp))
@@ -418,7 +418,7 @@ private fun PairRow(a: AchievementPair, index: Int) {
             .enterAnim(index)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -428,7 +428,7 @@ private fun PairRow(a: AchievementPair, index: Int) {
             contentDescription = null,
             modifier = Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(p.radius))
+                .clip(p.shape(0))
                 .background(p.surfaceHi),
         )
         Spacer(Modifier.width(10.dp))

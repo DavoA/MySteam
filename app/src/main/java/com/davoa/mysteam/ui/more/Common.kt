@@ -42,7 +42,7 @@ fun AppRow(
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -52,7 +52,7 @@ fun AppRow(
             Modifier
                 .width(104.dp)
                 .aspectRatio(460f / 215f)
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
             title = name,
         )
         Spacer(Modifier.width(12.dp))

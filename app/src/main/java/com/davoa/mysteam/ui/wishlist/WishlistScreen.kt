@@ -179,9 +179,9 @@ private fun SummaryTile(value: String, label: String, color: Color, modifier: Mo
     val p = palette
     Column(
         modifier
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(p.radius + 4.dp))
+            .border(1.dp, color.copy(alpha = 0.4f), p.shape(4))
             .padding(14.dp),
     ) {
         AnimatedContent(
@@ -205,7 +205,7 @@ private fun WishRow(game: Game, planned: Boolean, modifier: Modifier, onClick: (
         }
     }
     val name = game.name.ifBlank { fetchedName ?: "…" }
-    val shape = RoundedCornerShape(p.radius + 4.dp)
+    val shape = p.shape(4)
     Row(
         modifier
             .bounceClick(onClick)
@@ -223,7 +223,7 @@ private fun WishRow(game: Game, planned: Boolean, modifier: Modifier, onClick: (
                 .width(128.dp)
                 .aspectRatio(460f / 215f)
                 .sharedImage("img-wish-${game.appId}")
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -254,7 +254,7 @@ private fun WishRow(game: Game, planned: Boolean, modifier: Modifier, onClick: (
 @Composable
 private fun BudgetCard(planned: List<Game>) {
     val p = palette
-    val shape = RoundedCornerShape(p.radius + 6.dp)
+    val shape = p.shape(6)
     Column(
         Modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)

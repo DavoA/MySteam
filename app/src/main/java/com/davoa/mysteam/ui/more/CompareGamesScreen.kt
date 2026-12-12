@@ -168,9 +168,9 @@ private fun Slot(id: Int?, data: CompareData?, modifier: Modifier, onPick: () ->
     Column(
         modifier
             .bounceClick(onPick)
-            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .clip(p.shape(6))
             .background(p.surface)
-            .border(1.dp, p.outline, RoundedCornerShape(p.radius + 6.dp))
+            .border(1.dp, p.outline, p.shape(6))
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -179,7 +179,7 @@ private fun Slot(id: Int?, data: CompareData?, modifier: Modifier, onPick: () ->
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(460f / 215f)
-                    .clip(RoundedCornerShape(p.radius))
+                    .clip(p.shape(0))
                     .background(p.surfaceHi),
                 contentAlignment = Alignment.Center,
             ) {
@@ -193,7 +193,7 @@ private fun Slot(id: Int?, data: CompareData?, modifier: Modifier, onPick: () ->
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(460f / 215f)
-                    .clip(RoundedCornerShape(p.radius)),
+                    .clip(p.shape(0)),
                 title = data?.d?.name,
             )
             Spacer(Modifier.height(8.dp))
@@ -228,9 +228,9 @@ private fun Cell(text: String, win: Boolean, modifier: Modifier) {
     val p = palette
     Box(
         modifier
-            .clip(RoundedCornerShape(p.radius + 2.dp))
+            .clip(p.shape(2))
             .background(if (win) p.positive.copy(alpha = 0.18f) else p.surface)
-            .border(1.dp, if (win) p.positive.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(p.radius + 2.dp))
+            .border(1.dp, if (win) p.positive.copy(alpha = 0.6f) else Color.Transparent, p.shape(2))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(text, color = p.text, fontSize = 14.sp, fontWeight = if (win) FontWeight.Bold else FontWeight.Normal)

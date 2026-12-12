@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -172,6 +174,9 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(p.bg, p.bg2))),
     ) {
+        com.davoa.mysteam.ui.theme.ThemeBackground(p)
+        val motion = p.style.transition
+        val stepEase = androidx.compose.animation.core.Easing { f -> kotlin.math.floor(f * 6f) / 6f }
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedScope provides this) {
                 NavHost(
@@ -179,40 +184,72 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
                     startDestination = Routes.STORE,
                     modifier = Modifier.fillMaxSize(),
                     enterTransition = {
-                        if (initialState.isTab() && targetState.isTab()) {
-                            fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)
-                        } else {
-                            slideIntoContainer(
+                        val tabs = initialState.isTab() && targetState.isTab()
+                        when {
+                            tabs -> fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.FADE -> fadeIn(tween(320))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.ZOOM -> fadeIn(tween(380)) + scaleIn(tween(420, easing = FastOutSlowInEasing), initialScale = 1.12f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.POP -> fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.5f, stiffness = 380f), initialScale = 0.82f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.STEP -> slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Start, tween(420, easing = stepEase),
+                            )
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.GLITCH -> fadeIn(tween(90)) + slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Start, tween(140),
+                            ) { it / 12 }
+                            else -> slideIntoContainer(
                                 AnimatedContentTransitionScope.SlideDirection.Start,
                                 tween(380, easing = FastOutSlowInEasing),
                             ) { it / 3 } + fadeIn(tween(300))
                         }
                     },
                     exitTransition = {
-                        if (initialState.isTab() && targetState.isTab()) {
-                            fadeOut(tween(200))
-                        } else {
-                            slideOutOfContainer(
+                        val tabs = initialState.isTab() && targetState.isTab()
+                        when {
+                            tabs -> fadeOut(tween(200))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.FADE -> fadeOut(tween(250))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.ZOOM -> fadeOut(tween(300)) + scaleOut(tween(400), targetScale = 0.92f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.POP -> fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.95f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.STEP -> slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Start, tween(420, easing = stepEase),
+                            )
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.GLITCH -> fadeOut(tween(120))
+                            else -> slideOutOfContainer(
                                 AnimatedContentTransitionScope.SlideDirection.Start,
                                 tween(380, easing = FastOutSlowInEasing),
                             ) { it / 5 } + fadeOut(tween(300))
                         }
                     },
                     popEnterTransition = {
-                        if (initialState.isTab() && targetState.isTab()) {
-                            fadeIn(tween(260))
-                        } else {
-                            slideIntoContainer(
+                        val tabs = initialState.isTab() && targetState.isTab()
+                        when {
+                            tabs -> fadeIn(tween(260))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.FADE -> fadeIn(tween(300))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.ZOOM -> fadeIn(tween(350)) + scaleIn(tween(400), initialScale = 0.92f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.POP -> fadeIn(tween(200)) + scaleIn(tween(250), initialScale = 0.95f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.STEP -> slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.End, tween(420, easing = stepEase),
+                            )
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.GLITCH -> fadeIn(tween(90)) + slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.End, tween(140),
+                            ) { it / 12 }
+                            else -> slideIntoContainer(
                                 AnimatedContentTransitionScope.SlideDirection.End,
                                 tween(380, easing = FastOutSlowInEasing),
                             ) { it / 5 } + fadeIn(tween(300))
                         }
                     },
                     popExitTransition = {
-                        if (initialState.isTab() && targetState.isTab()) {
-                            fadeOut(tween(200))
-                        } else {
-                            slideOutOfContainer(
+                        val tabs = initialState.isTab() && targetState.isTab()
+                        when {
+                            tabs -> fadeOut(tween(200))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.FADE -> fadeOut(tween(250))
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.ZOOM -> fadeOut(tween(300)) + scaleOut(tween(400), targetScale = 1.12f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.POP -> fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.85f)
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.STEP -> slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.End, tween(420, easing = stepEase),
+                            )
+                            motion == com.davoa.mysteam.ui.theme.ThemeMotion.GLITCH -> fadeOut(tween(120))
+                            else -> slideOutOfContainer(
                                 AnimatedContentTransitionScope.SlideDirection.End,
                                 tween(380, easing = FastOutSlowInEasing),
                             ) { it / 3 } + fadeOut(tween(260))
@@ -352,7 +389,14 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
 @Composable
 private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
     val p = palette
-    val shape = RoundedCornerShape(30.dp)
+    val shape = if (p.style.shape == com.davoa.mysteam.ui.theme.CardShape.ROUNDED) RoundedCornerShape(30.dp) else p.shape(6)
+    val winter = p.style.effect == com.davoa.mysteam.ui.theme.BgEffect.SNOW
+    val garland = androidx.compose.animation.core.rememberInfiniteTransition(label = "garland")
+    val blink = garland.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "blink",
+    )
     Row(
         Modifier
             .navigationBarsPadding()
@@ -360,7 +404,20 @@ private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
             .shadow(18.dp, shape, ambientColor = p.primary, spotColor = p.primary)
             .clip(shape)
             .background(p.surface.copy(alpha = 0.97f))
-            .border(1.dp, p.outline, shape)
+            .border(maxOf(1.dp, p.style.border), if (p.style.border > 1.dp) p.outline else p.outline, shape)
+            .drawWithContent {
+                drawContent()
+                if (winter) {
+                    // A string of blinking lights along the top edge
+                    val colors = listOf(Color(0xFFFF4D6D), Color(0xFFFFD166), Color(0xFF7CE0A6), Color(0xFF9AD7FF))
+                    val n = 14
+                    for (i in 0 until n) {
+                        val x = size.width * (i + 0.5f) / n
+                        val on = (i % 2 == 0) == (blink.value > 0.5f)
+                        drawCircle(colors[i % colors.size].copy(alpha = if (on) 1f else 0.35f), 4.dp.toPx(), androidx.compose.ui.geometry.Offset(x, 5.dp.toPx()))
+                    }
+                }
+            }
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -372,7 +429,7 @@ private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
             Row(
                 Modifier
                     .bounceClick { onSelect(tab.route) }
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(if (p.style.shape == com.davoa.mysteam.ui.theme.CardShape.ROUNDED) RoundedCornerShape(24.dp) else p.shape(2))
                     .background(bg)
                     .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 400f))
                     .padding(horizontal = 14.dp, vertical = 11.dp),

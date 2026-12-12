@@ -135,7 +135,7 @@ private fun ProgressHeader(done: Int, total: Int, minutes: Int?) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 8.dp))
+            .clip(p.shape(8))
             .background(Brush.linearGradient(listOf(p.primary.copy(alpha = 0.2f), p.accent.copy(alpha = 0.14f))))
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -183,7 +183,7 @@ private fun ProgressHeader(done: Int, total: Int, minutes: Int?) {
 private fun AchievementRow(a: Achievement, index: Int, modifier: Modifier) {
     val p = palette
     val rare = (a.globalPercent ?: 100f) < 10f
-    val shape = RoundedCornerShape(p.radius + 4.dp)
+    val shape = p.shape(4)
     Row(
         modifier
             .enterAnim(index)
@@ -201,7 +201,7 @@ private fun AchievementRow(a: Achievement, index: Int, modifier: Modifier) {
                 contentDescription = null,
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(p.radius))
+                    .clip(p.shape(0))
                     .background(p.surfaceHi),
             )
             if (!a.achieved) {

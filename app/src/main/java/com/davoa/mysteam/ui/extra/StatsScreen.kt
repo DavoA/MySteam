@@ -92,7 +92,7 @@ private fun StatsContent(st: LibStats, nav: NavController) {
                         .enterAnim(2)
                         .padding(16.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(p.radius + 6.dp))
+                        .clip(p.shape(6))
                         .background(Brush.linearGradient(listOf(p.primary.copy(alpha = 0.22f), p.accent.copy(alpha = 0.16f))))
                         .padding(18.dp),
                 ) {
@@ -139,7 +139,7 @@ private fun BigStat(value: String, label: String, color: Color, modifier: Modifi
     val p = palette
     Column(
         modifier
-            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .clip(p.shape(6))
             .background(p.surface)
             .padding(18.dp),
     ) {
@@ -192,7 +192,7 @@ private fun RareRow(game: String, a: Achievement, index: Int) {
             .enterAnim(index)
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +202,7 @@ private fun RareRow(game: String, a: Achievement, index: Int) {
             contentDescription = null,
             modifier = Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(p.radius))
+                .clip(p.shape(0))
                 .background(p.surfaceHi),
         )
         Spacer(Modifier.width(12.dp))

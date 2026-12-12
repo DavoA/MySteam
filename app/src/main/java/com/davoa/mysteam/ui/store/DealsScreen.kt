@@ -213,7 +213,7 @@ private fun DealCard(game: Game, index: Int, modifier: Modifier, onClick: () -> 
                 .fillMaxWidth()
                 .aspectRatio(460f / 215f)
                 .sharedImage("img-deal-${game.appId}")
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
         )
         Spacer(Modifier.height(6.dp))
         Text(

@@ -306,9 +306,9 @@ private fun ProfileStat(value: String, label: String, color: Color, modifier: Mo
     val p = palette
     Column(
         modifier
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
-            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(p.radius + 4.dp))
+            .border(1.dp, color.copy(alpha = 0.35f), p.shape(4))
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -325,9 +325,9 @@ private fun KeyHintCard(text: String, onClick: () -> Unit) {
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(Brush.horizontalGradient(listOf(p.primary.copy(alpha = 0.18f), p.accent.copy(alpha = 0.12f))))
-            .border(1.dp, p.primary.copy(alpha = 0.4f), RoundedCornerShape(p.radius + 4.dp))
+            .border(1.dp, p.primary.copy(alpha = 0.4f), p.shape(4))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -346,7 +346,7 @@ private fun MenuRow(icon: ImageVector, title: String, value: String?, onClick: (
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +380,7 @@ fun PortraitCard(game: OwnedGame, index: Int, tag: String, width: Int?, modifier
             .enterAnim(index)
             .bounceClick(onClick)
             .aspectRatio(600f / 900f)
-            .clip(RoundedCornerShape(p.radius + 2.dp)),
+            .clip(p.shape(2)),
     ) {
         GameImage(
             game.portraitUrls,
@@ -460,7 +460,7 @@ fun LoginPrompt(nav: NavController, title: String, subtitle: String) {
         Row(
             Modifier
                 .bounceClick { nav.navigate(Routes.LOGIN) }
-                .clip(RoundedCornerShape(p.radius + 8.dp))
+                .clip(p.shape(8))
                 .background(Brush.horizontalGradient(listOf(p.primary, p.accent)))
                 .padding(horizontal = 26.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -583,7 +583,7 @@ private fun GameProgressRow(g: OwnedGame, steamId: String, index: Int, onClick: 
     val total = stats?.total
     val fraction = if (achieved != null && total != null && total > 0) achieved / total.toFloat() else 0f
     val bar by androidx.compose.animation.core.animateFloatAsState(fraction, tween(900), label = "prog")
-    val shape = RoundedCornerShape(p.radius + 4.dp)
+    val shape = p.shape(4)
     Row(
         Modifier
             .enterAnim(index)
@@ -600,7 +600,7 @@ private fun GameProgressRow(g: OwnedGame, steamId: String, index: Int, onClick: 
             Modifier
                 .width(110.dp)
                 .aspectRatio(460f / 215f)
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
             title = g.name,
         )
         Spacer(Modifier.width(12.dp))

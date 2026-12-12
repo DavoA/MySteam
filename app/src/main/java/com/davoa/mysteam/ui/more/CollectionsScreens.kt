@@ -103,7 +103,7 @@ fun ShelvesScreen(nav: NavController) {
                         .bounceClick { nav.navigate(Routes.shelf(s.id)) }
                         .padding(horizontal = 16.dp, vertical = 5.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(p.radius + 4.dp))
+                        .clip(p.shape(4))
                         .background(p.surface)
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,

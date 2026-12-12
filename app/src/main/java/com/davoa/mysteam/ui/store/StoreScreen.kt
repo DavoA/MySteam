@@ -210,7 +210,7 @@ private fun HeroPager(games: List<Game>, onOpen: (Game) -> Unit) {
                     .bounceClick { onOpen(g) }
                     .fillMaxWidth()
                     .aspectRatio(616f / 353f)
-                    .clip(RoundedCornerShape(p.radius + 6.dp)),
+                    .clip(p.shape(6)),
             ) {
                 GameImage(
                     g.heroImages,
@@ -340,7 +340,7 @@ private fun SaleBanner(onClick: () -> Unit) {
             .bounceClick(onClick)
             .padding(horizontal = 20.dp, vertical = 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .clip(p.shape(6))
             .background(Brush.horizontalGradient(listOf(p.accent.copy(alpha = 0.25f), p.primary.copy(alpha = 0.18f))))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

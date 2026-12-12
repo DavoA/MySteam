@@ -174,8 +174,8 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
                     scaleX = s
                     scaleY = s
                 }
-                .shadow(24.dp, RoundedCornerShape(p.radius + 10.dp), ambientColor = p.primary, spotColor = p.primary)
-                .clip(RoundedCornerShape(p.radius + 10.dp))
+                .shadow(24.dp, p.shape(10), ambientColor = p.primary, spotColor = p.primary)
+                .clip(p.shape(10))
                 .background(p.surface),
             contentAlignment = Alignment.Center,
         ) {
@@ -226,7 +226,7 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .bounceClick { spin() }
-                    .clip(RoundedCornerShape(p.radius + 6.dp))
+                    .clip(p.shape(6))
                     .background(Brush.horizontalGradient(listOf(p.primary, p.accent)))
                     .padding(horizontal = 28.dp, vertical = 14.dp),
             )
@@ -237,7 +237,7 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .bounceClick { nav.navigate(Routes.game(g.appId, "pick", g.portraitUrls.firstOrNull())) }
-                        .clip(RoundedCornerShape(p.radius + 6.dp))
+                        .clip(p.shape(6))
                         .background(p.surfaceHi)
                         .padding(horizontal = 22.dp, vertical = 14.dp),
                 )
@@ -283,7 +283,7 @@ private fun PickListSheet(games: List<OwnedGame>, selected: Set<Int>, onDone: ()
                 Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(p.radius + 8.dp))
+                    .clip(p.shape(8))
                     .background(p.bg)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

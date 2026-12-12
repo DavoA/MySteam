@@ -95,9 +95,9 @@ private fun SaleCountdown(e: SteamEvent, now: ZonedDateTime) {
             .enterAnim(0)
             .padding(16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 10.dp))
+            .clip(p.shape(10))
             .background(Brush.linearGradient(listOf(p.primary.copy(alpha = 0.3f), p.accent.copy(alpha = 0.25f))))
-            .border(1.dp, p.primary.copy(alpha = 0.5f), RoundedCornerShape(p.radius + 10.dp))
+            .border(1.dp, p.primary.copy(alpha = 0.5f), p.shape(10))
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -122,7 +122,7 @@ private fun TimeBox(value: Int, label: String) {
     val p = palette
     Column(
         Modifier
-            .clip(RoundedCornerShape(p.radius + 2.dp))
+            .clip(p.shape(2))
             .background(p.surface)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,7 +148,7 @@ private fun EventRow(e: SteamEvent, now: ZonedDateTime, index: Int) {
             .enterAnim(index)
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -215,7 +215,7 @@ fun PriceHistoryCard(appId: Int) {
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(p.radius + 6.dp))
+                .clip(p.shape(6))
                 .background(p.surface)
                 .padding(16.dp),
         ) {
@@ -278,7 +278,7 @@ fun RegionPricesCard(appId: Int) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface),
     ) {
         Row(

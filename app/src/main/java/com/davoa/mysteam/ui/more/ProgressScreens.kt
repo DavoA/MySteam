@@ -82,7 +82,7 @@ fun HuntScreen(nav: NavController) {
                             Modifier
                                 .padding(16.dp)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(p.radius + 6.dp))
+                                .clip(p.shape(6))
                                 .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.25f), p.primary.copy(alpha = 0.18f))))
                                 .padding(18.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -262,7 +262,7 @@ private fun YearContent(r: YearRecap, onShare: (String) -> Unit) {
                     .enterAnim(0)
                     .padding(16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(p.radius + 12.dp))
+                    .clip(p.shape(12))
                     .background(Brush.linearGradient(listOf(p.primary, p.accent)))
                     .padding(24.dp),
             ) {
@@ -289,7 +289,7 @@ private fun YearContent(r: YearRecap, onShare: (String) -> Unit) {
                                 .enterAnim(i)
                                 .width(130.dp)
                                 .aspectRatio(600f / 900f)
-                                .clip(RoundedCornerShape(p.radius + 4.dp)),
+                                .clip(p.shape(4)),
                         ) {
                             GameImage(g.portraitUrls, Modifier.fillMaxSize(), title = g.name)
                             Text(
@@ -373,7 +373,7 @@ fun ActivityScreen(nav: NavController) {
                             .bounceClick { nav.navigate(Routes.friend(a.friend.steamId)) }
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(p.radius + 4.dp))
+                            .clip(p.shape(4))
                             .background(p.surface)
                             .padding(12.dp),
                     ) {
@@ -447,7 +447,7 @@ private fun FeedCard(f: FeedItem, index: Int, onClick: () -> Unit) {
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(12.dp),
     ) {
@@ -456,7 +456,7 @@ private fun FeedCard(f: FeedItem, index: Int, onClick: () -> Unit) {
             Modifier
                 .width(90.dp)
                 .aspectRatio(460f / 215f)
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
             title = f.game,
         )
         Spacer(Modifier.width(12.dp))

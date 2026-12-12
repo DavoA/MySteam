@@ -71,9 +71,9 @@ fun LibraryScreen(nav: NavController) {
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(p.radius + 8.dp))
+                .clip(p.shape(8))
                 .background(p.surface)
-                .border(1.dp, p.outline, RoundedCornerShape(p.radius + 8.dp))
+                .border(1.dp, p.outline, p.shape(8))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -412,7 +412,7 @@ private fun MediaRow(d: GameDetails, onShot: (Int) -> Unit, onMovie: (String, St
                         .bounceClick { onMovie(m.url.orEmpty(), m.name) }
                         .width(280.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(p.radius)),
+                        .clip(p.shape(0)),
                 ) {
                     GameImage(listOf(m.thumb), Modifier.fillMaxSize())
                     Box(
@@ -451,7 +451,7 @@ private fun MediaRow(d: GameDetails, onShot: (Int) -> Unit, onMovie: (String, St
                         .bounceClick { onShot(i) }
                         .width(260.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(p.radius)),
+                        .clip(p.shape(0)),
                 )
             }
         }
@@ -467,7 +467,7 @@ private fun MyProgressCard(my: MyStats, totalFromStore: Int, onAchievements: () 
     LaunchedEffect(achieved, total) {
         if (achieved != null && total > 0) progress.animateTo(achieved / total.toFloat(), tween(1200, easing = FastOutSlowInEasing))
     }
-    val shape = RoundedCornerShape(p.radius + 6.dp)
+    val shape = p.shape(6)
     Column(
         Modifier
             .enterAnim(2)
@@ -546,7 +546,7 @@ private fun AchievementsPreview(d: GameDetails, onOpen: () -> Unit, canOpen: Boo
                         modifier = Modifier
                             .enterAnim(i)
                             .size(56.dp)
-                            .clip(RoundedCornerShape(p.radius))
+                            .clip(p.shape(0))
                             .background(p.surfaceHi),
                     )
                 }
@@ -565,7 +565,7 @@ private fun NewsCard(n: NewsItem, onClick: () -> Unit) {
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(14.dp),
     ) {
@@ -735,9 +735,9 @@ private fun StatTile(icon: ImageVector, value: String, label: String, color: Col
     val p = palette
     Column(
         modifier
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
-            .border(1.dp, p.outline, RoundedCornerShape(p.radius + 4.dp))
+            .border(1.dp, p.outline, p.shape(4))
             .padding(12.dp),
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
@@ -796,7 +796,7 @@ private fun InfoCard(d: GameDetails) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -819,7 +819,7 @@ private fun ExpandCard(title: String, content: @Composable ColumnScope.() -> Uni
         Modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
     ) {
@@ -855,7 +855,7 @@ private fun ReviewCard(r: Review, index: Int) {
             .enterAnim(index)
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .clickable { expanded = !expanded }
             .animateContentSize()
@@ -898,7 +898,7 @@ private fun ReviewCard(r: Review, index: Int) {
 @Composable
 private fun PriceBar(d: GameDetails, onOpen: () -> Unit) {
     val p = palette
-    val shape = RoundedCornerShape(p.radius + 10.dp)
+    val shape = p.shape(10)
     Row(
         Modifier
             .navigationBarsPadding()
@@ -926,7 +926,7 @@ private fun PriceBar(d: GameDetails, onOpen: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .bounceClick(onOpen)
-                .clip(RoundedCornerShape(p.radius + 4.dp))
+                .clip(p.shape(4))
                 .background(Brush.horizontalGradient(listOf(p.primary, p.accent)))
                 .padding(horizontal = 18.dp, vertical = 12.dp),
         )
@@ -1065,7 +1065,7 @@ private fun PcCheckCard(d: GameDetails) {
         com.davoa.mysteam.data.PcCheck.Verdict.UNKNOWN ->
             Triple(p.textMuted, "Не удалось сравнить", "Не нашёл в требованиях знакомую видеокарту или объём памяти")
     }
-    val shape = RoundedCornerShape(p.radius + 6.dp)
+    val shape = p.shape(6)
     Row(
         Modifier
             .enterAnim(3)
@@ -1110,7 +1110,7 @@ private fun NotesCard(appId: Int) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .animateContentSize(),
     ) {

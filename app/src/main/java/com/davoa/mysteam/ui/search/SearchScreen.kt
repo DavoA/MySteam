@@ -177,9 +177,9 @@ fun SearchScreen(nav: NavController) {
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(p.radius + 8.dp))
+                .clip(p.shape(8))
                 .background(p.surface)
-                .border(1.dp, p.outline, RoundedCornerShape(p.radius + 8.dp))
+                .border(1.dp, p.outline, p.shape(8))
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -410,7 +410,7 @@ private fun SearchRow(game: Game, index: Int, modifier: Modifier, onClick: () ->
             .bounceClick(onClick)
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .clip(p.shape(4))
             .background(p.surface)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +421,7 @@ private fun SearchRow(game: Game, index: Int, modifier: Modifier, onClick: () ->
                 .width(132.dp)
                 .aspectRatio(460f / 215f)
                 .sharedImage("img-search-${game.appId}")
-                .clip(RoundedCornerShape(p.radius)),
+                .clip(p.shape(0)),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

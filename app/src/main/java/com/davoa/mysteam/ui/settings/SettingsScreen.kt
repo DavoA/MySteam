@@ -470,9 +470,9 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .clip(p.shape(6))
             .background(p.surface)
-            .border(1.dp, p.outline, RoundedCornerShape(p.radius + 6.dp))
+            .border(1.dp, p.outline, p.shape(6))
             .padding(16.dp),
         content = content,
     )
@@ -505,6 +505,7 @@ private fun ThemePreview(id: AppThemeId, custom: com.davoa.mysteam.ui.theme.Cust
                 .background(Brush.verticalGradient(listOf(tp.bg, tp.bg2)))
                 .padding(10.dp),
         ) {
+            com.davoa.mysteam.ui.theme.ThemeBackground(tp, Modifier.matchParentSize())
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Box(
                     Modifier
@@ -603,9 +604,9 @@ private fun CustomThemeEditor(c: com.davoa.mysteam.ui.theme.CustomColors) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .clip(p.shape(6))
             .background(p.surface)
-            .border(1.dp, p.outline, RoundedCornerShape(p.radius + 6.dp))
+            .border(1.dp, p.outline, p.shape(6))
             .padding(16.dp),
     ) {
         Text("Своя тема", color = p.text, fontWeight = FontWeight.Bold)
