@@ -88,6 +88,8 @@ object Routes {
     const val FRIEND = "friend/{friendId}"
     const val COMPARE = "compare/{friendId}/{appId}"
     const val YEAR = "year"
+    const val LOG = "log"
+    const val WELCOME = "welcome"
     const val BACKLOG = "backlog"
     const val SHELVES = "shelves"
     const val SHELF = "shelf/{shelfId}"
@@ -152,6 +154,30 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
         }
         if (shortcut != null) onShortcutHandled()
     }
+    // First launch: show the welcome flow once
+    LaunchedEffect(Unit) {
+        val prefs = com.davoa.mysteam.Graph.prefs
+        val alreadySetUp = prefs.steamId.value != null && prefs.apiKey.value.isNotBlank()
+        if (alreadySetUp) prefs.setOnboarded()
+        if (!prefs.onboarded.value) nav.navigate(Routes.WELCOME)
+    }
+    // Launcher icon follows the theme (if turned on in settings)
+    val iconContext = LocalContext.current
+    val themeId by com.davoa.mysteam.Graph.prefs.theme.collectAsState()
+    val iconFollows by com.davoa.mysteam.Graph.prefs.iconFollows.collectAsState()
+    LaunchedEffect(themeId, iconFollows) {
+        val alias = if (iconFollows) com.davoa.mysteam.fx.IconSwitcher.aliasFor(themeId) else "Default"
+        com.davoa.mysteam.fx.IconSwitcher.apply(iconContext, alias)
+    }
+    // Look for a newer release on GitHub every few hours
+    LaunchedEffect(Unit) {
+        val prefs = com.davoa.mysteam.Graph.prefs
+        val now = System.currentTimeMillis()
+        if (now - prefs.longValue("update_check") > 3 * 3600_000L) {
+            prefs.setLongValue("update_check", now)
+            com.davoa.mysteam.data.Updater.check(com.davoa.mysteam.BuildConfig.VERSION_CODE, prefs.githubToken.value)
+        }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val p = palette
@@ -179,10 +205,15 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
         val stepEase = androidx.compose.animation.core.Easing { f -> kotlin.math.floor(f * 6f) / 6f }
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedScope provides this) {
+              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 NavHost(
                     navController = nav,
                     startDestination = Routes.STORE,
-                    modifier = Modifier.fillMaxSize(),
+                    // On landscape phones and tablets keep content readable instead of stretching edge to edge
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 900.dp)
+                        .fillMaxWidth(),
                     enterTransition = {
                         val tabs = initialState.isTab() && targetState.isTab()
                         when {
@@ -290,6 +321,8 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
                     }
                     composable(Routes.CALENDAR) { NavScope(this) { CalendarScreen(nav) } }
                     composable(Routes.YEAR) { NavScope(this) { YearScreen(nav) } }
+                    composable(Routes.LOG) { NavScope(this) { LogScreen(nav) } }
+                    composable(Routes.WELCOME) { NavScope(this) { WelcomeScreen(nav) } }
                     composable(Routes.BACKLOG) { NavScope(this) { BacklogScreen(nav) } }
                     composable(Routes.SHELVES) { NavScope(this) { ShelvesScreen(nav) } }
                     composable(
@@ -372,8 +405,12 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
                         )
                     }
                 }
+              }
             }
         }
+
+        if (p.style.bursts) com.davoa.mysteam.fx.BurstOverlay()
+        Box(Modifier.align(Alignment.TopCenter)) { UpdateBanner() }
 
         AnimatedVisibility(
             visible = route in TAB_ROUTES,

@@ -262,3 +262,5 @@ data class YearRecap(
     val perfectGames: Int,
     val totalMinutes: Int,
 )
+
+data class Guide(val title: String, val description: String, val image: String?, val url: String)

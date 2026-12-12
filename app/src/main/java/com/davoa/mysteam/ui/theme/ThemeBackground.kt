@@ -34,7 +34,14 @@ fun ThemeBackground(p: Palette, modifier: Modifier = Modifier) {
         }
     }
     val seeds = remember(effect) { List(90) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat()) } }
+    val tilt = com.davoa.mysteam.fx.rememberTilt(p.style.tilt)
     Canvas(modifier.fillMaxSize()) {
+        val shift = tilt.value
+        // Overscan a little and move against the tilt for a parallax feel
+        if (p.style.tilt) {
+            drawContext.transform.translate(shift.x * 36f, shift.y * 28f)
+            drawContext.transform.scale(1.08f, 1.08f, center)
+        }
         when (effect) {
             BgEffect.SCANLINES -> scanlines(p, time)
             BgEffect.SYNTH -> synth(p, time, seeds)

@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.SystemUpdate
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Tune
@@ -106,6 +109,21 @@ fun SettingsScreen(nav: NavController) {
                 items(AppThemeId.entries) { id ->
                     ThemePreview(id, custom, selected = id == theme) { Graph.prefs.setTheme(id) }
                 }
+            }
+            val iconFollows by Graph.prefs.iconFollows.collectAsState()
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Иконка под тему", color = p.text, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Иконка приложения меняется вместе с темой. На некоторых лаунчерах (в т.ч. MIUI/HyperOS) ярлык на рабочем столе может пропасть — тогда перетащи его заново из списка приложений.",
+                        color = p.textMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = iconFollows, onCheckedChange = { Graph.prefs.setIconFollows(it) })
             }
             androidx.compose.animation.AnimatedVisibility(visible = theme == AppThemeId.CUSTOM) {
                 CustomThemeEditor(custom)
@@ -349,6 +367,15 @@ fun SettingsScreen(nav: NavController) {
                     }
                     androidx.compose.material3.Switch(checked = haptics, onCheckedChange = { Graph.prefs.setHaptics(it) })
                 }
+                Spacer(Modifier.height(12.dp))
+                val sounds by Graph.prefs.sounds.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Звуки темы", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text("Клики в «Пикселях», писк в «Терминале», щелчки в «Кибер HUD», звон в «Зиме»", color = p.textMuted, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(checked = sounds, onCheckedChange = { Graph.prefs.setSounds(it) })
+                }
             }
 
             SettingsTitle(Icons.Rounded.Backup, "Резервная копия", 8)
@@ -434,7 +461,62 @@ fun SettingsScreen(nav: NavController) {
                 )
             }
 
-            SettingsTitle(Icons.Rounded.Info, "О приложении", 10)
+            SettingsTitle(Icons.Rounded.SystemUpdate, "Обновления", 10)
+            SettingsCard {
+                val scope = rememberCoroutineScope()
+                val token by Graph.prefs.githubToken.collectAsState()
+                var status by remember { mutableStateOf<String?>(null) }
+                var tokenText by remember { mutableStateOf(token) }
+                Text("Установлена ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                PillChip("Проверить обновления", true) {
+                    status = "Проверяю…"
+                    scope.launch {
+                        status = try {
+                            val r = com.davoa.mysteam.data.Updater.latest(Graph.prefs.githubToken.value)
+                            if (r.code > BuildConfig.VERSION_CODE) {
+                                com.davoa.mysteam.data.Updater.available.value = r
+                                "Есть ${r.tag} — сверху появилась кнопка «Обновить»"
+                            } else "Последняя версия уже стоит"
+                        } catch (e: Exception) {
+                            friendly(e)
+                        }
+                    }
+                }
+                status?.let { Text(it, color = p.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = tokenText,
+                    onValueChange = {
+                        tokenText = it.trim()
+                        Graph.prefs.setGithubToken(it.trim())
+                    },
+                    label = { Text("GitHub токен (для приватного репозитория)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "GitHub → Settings → Developer settings → Fine-grained tokens → доступ только к DavoA/MySteam, право Contents: Read-only. Если репозиторий публичный — токен не нужен.",
+                    color = p.textMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            SettingsTitle(Icons.Rounded.BugReport, "Журнал ошибок", 11)
+            SettingsCard {
+                Text(
+                    "Если что-то сломалось — открой журнал и нажми «Отправить», а потом пришли его в чат.",
+                    color = p.textMuted,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                PillChip("Открыть журнал", false) { nav.navigate(com.davoa.mysteam.ui.nav.Routes.LOG) }
+            }
+
+            SettingsTitle(Icons.Rounded.Info, "О приложении", 12)
             SettingsCard {
                 Text("MySteam ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.SemiBold)
                 Text(

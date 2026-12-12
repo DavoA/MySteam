@@ -84,6 +84,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             cached
         }
         live.use { response ->
+            if (!response.isSuccessful) AppLog.warn("HTTP ${response.code}", url.substringBefore("key=").take(160))
             if (response.code == 401 || response.code == 403) throw AuthException()
             if (!response.isSuccessful) throw IOException("Steam ответил ошибкой ${response.code}")
             response.body?.string() ?: throw IOException("Пустой ответ от Steam")
@@ -834,6 +835,21 @@ class SteamApi(context: Context, private val prefs: Prefs) {
         if (ids.isEmpty()) return emptyList()
         val items = storeItems(ids)
         return ids.mapNotNull { items[it] }
+    }
+
+    /** Top-rated community guides for a game. */
+    suspend fun guides(appId: Int): List<Guide> {
+        val l = if (lang == "russian") "russian" else "english"
+        val html = get("https://steamcommunity.com/app/$appId/guides/?browsefilter=toprated&requiredtags%5B%5D=-1&l=$l")
+        return html.split("workshopItemCollection").drop(1).mapNotNull { chunk ->
+            val url = Regex("href=\"(https://steamcommunity\\.com/sharedfiles/filedetails/\\?id=\\d+)").find(chunk)?.groupValues?.get(1)
+                ?: return@mapNotNull null
+            val title = Regex("workshopItemTitle[^>]*>([^<]+)<").find(chunk)?.groupValues?.get(1)?.let { decode(it).trim() }
+                ?: return@mapNotNull null
+            val desc = Regex("workshopItemShortDesc[^>]*>([^<]*)<").find(chunk)?.groupValues?.get(1)?.let { decode(it).trim() }.orEmpty()
+            val img = Regex("workshopItemPreviewImage[^>]*src=\"([^\"]+)\"").find(chunk)?.groupValues?.get(1)
+            Guide(title, desc, img, url)
+        }.distinctBy { it.url }.take(12)
     }
 
     /** Games that are free to keep right now (100% off). */

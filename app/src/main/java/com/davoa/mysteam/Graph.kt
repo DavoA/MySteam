@@ -16,6 +16,7 @@ object Graph {
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         val app = context.applicationContext
+        com.davoa.mysteam.data.AppLog.init(app)
         prefs = Prefs(app)
         local = com.davoa.mysteam.data.LocalStore(app)
         api = SteamApi(app, prefs)

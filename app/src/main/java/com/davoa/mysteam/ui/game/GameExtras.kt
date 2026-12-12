@@ -341,3 +341,56 @@ fun SimilarRow(appId: Int, onOpen: (Game) -> Unit) {
         }
     }
 }
+
+@Composable
+fun GuidesRow(appId: Int, onOpen: (String) -> Unit) {
+    val p = palette
+    val vm = rememberAsync("guides-$appId") { Graph.api.guides(appId) }
+    val list = (vm.state as? Load.Ready)?.data.orEmpty()
+    if (list.isEmpty()) return
+    Column {
+        SectionHeader("Руководства сообщества")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(list, key = { _, g -> g.url }) { i, g ->
+                Column(
+                    Modifier
+                        .enterAnim(i)
+                        .bounceClick { onOpen(g.url) }
+                        .width(220.dp)
+                        .clip(p.shape(4))
+                        .background(p.surface),
+                ) {
+                    GameImage(
+                        listOfNotNull(g.image),
+                        Modifier
+                            .fillMaxWidth()
+                            .height(110.dp),
+                        title = g.title,
+                    )
+                    Column(Modifier.padding(10.dp)) {
+                        Text(
+                            g.title,
+                            color = p.text,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        if (g.description.isNotBlank()) {
+                            Text(
+                                g.description,
+                                color = p.textMuted,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

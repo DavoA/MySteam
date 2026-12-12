@@ -371,6 +371,7 @@ private fun LazyListScope.detailsContent(
         items(news.take(4), key = { "news-" + it.url + it.date }) { n -> NewsCard(n) { onLink(n.url) } }
     }
     item(key = "similar") { SimilarRow(d.appId, onGame) }
+    item(key = "guides") { GuidesRow(d.appId, onLink) }
     item(key = "info") { InfoCard(d) }
     if (!d.isFree) {
         item(key = "regions") { RegionPricesCard(d.appId) }

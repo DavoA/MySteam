@@ -29,10 +29,13 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk MySteam-v1.0.${{ github.run_number }}.apk
 
+      - name: Release notes from the commit message
+        run: git log -1 --pretty=%B | grep -v -E "^(Co-Authored-By|Claude-Session):" > notes.txt
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: MySteam v1.0.${{ github.run_number }}
-          body: "Сборка из коммита ${{ github.sha }}"
+          body_path: notes.txt
           files: MySteam-v1.0.${{ github.run_number }}.apk

@@ -230,6 +230,40 @@ class Prefs(context: Context) {
         sp.edit().putString(key, v).apply()
     }
 
+    // ---------------------------------------------------------------- updates
+
+    private val _githubToken = MutableStateFlow(sp.getString("gh_token", "") ?: "")
+    val githubToken: StateFlow<String> = _githubToken
+
+    fun setGithubToken(v: String) {
+        _githubToken.value = v
+        sp.edit().putString("gh_token", v).apply()
+    }
+
+    private val _onboarded = MutableStateFlow(sp.getBoolean("onboarded", false))
+    val onboarded: StateFlow<Boolean> = _onboarded
+
+    fun setOnboarded() {
+        _onboarded.value = true
+        sp.edit().putBoolean("onboarded", true).apply()
+    }
+
+    private val _iconFollows = MutableStateFlow(sp.getBoolean("icon_follows", false))
+    val iconFollows: StateFlow<Boolean> = _iconFollows
+
+    fun setIconFollows(on: Boolean) {
+        _iconFollows.value = on
+        sp.edit().putBoolean("icon_follows", on).apply()
+    }
+
+    private val _sounds = MutableStateFlow(sp.getBoolean("sounds", true))
+    val sounds: StateFlow<Boolean> = _sounds
+
+    fun setSounds(on: Boolean) {
+        _sounds.value = on
+        sp.edit().putBoolean("sounds", on).apply()
+    }
+
     // ---------------------------------------------------------------- haptics
 
     private val _haptics = MutableStateFlow(sp.getBoolean("haptics", true))

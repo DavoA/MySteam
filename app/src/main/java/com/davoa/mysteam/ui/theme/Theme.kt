@@ -42,6 +42,7 @@ enum class AppThemeId(val key: String, val title: String, val subtitle: String) 
 enum class CardShape { ROUNDED, CUT, SQUARE, PIXEL }
 enum class BgEffect { NONE, SCANLINES, SYNTH, PIXEL_STARS, GLASS, HALFTONE, CYBER, SNOW }
 enum class ThemeMotion { SLIDE, FADE, ZOOM, STEP, POP, GLITCH }
+enum class SoundKind { NONE, BLIP, BEEP, TICK, CHIME, POP, SOFT, SYNTH }
 enum class FontKind { DEFAULT, MONO, CONDENSED, CASUAL, SERIF }
 
 /** Everything about a theme beyond colors: fonts, shapes, live background, motion. */
@@ -57,6 +58,11 @@ data class ThemeStyle(
     val typewriter: Boolean = false,
     val tiltOnPress: Boolean = false,
     val titlePrefix: String = "",
+    val sound: SoundKind = SoundKind.NONE,
+    /** Background follows phone tilt. */
+    val tilt: Boolean = false,
+    /** Comic "БАМ!" bursts on tap. */
+    val bursts: Boolean = false,
 )
 
 /** Pixel-art corners: stepped instead of round. */
@@ -152,6 +158,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         style = ThemeStyle(
             font = FontKind.MONO, shape = CardShape.SQUARE, effect = BgEffect.SCANLINES, transition = ThemeMotion.FADE,
             upperTitles = true, glow = true, border = 1.dp, typewriter = true, titlePrefix = "> ",
+            sound = SoundKind.BEEP,
         ),
     )
     AppThemeId.SYNTHWAVE -> Palette(
@@ -167,7 +174,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         radius = 12.dp,
         style = ThemeStyle(
             font = FontKind.CONDENSED, effect = BgEffect.SYNTH, transition = ThemeMotion.ZOOM,
-            upperTitles = true, glow = true, border = 1.dp,
+            upperTitles = true, glow = true, border = 1.dp, sound = SoundKind.SYNTH, tilt = true,
         ),
     )
     AppThemeId.PIXEL -> Palette(
@@ -183,7 +190,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         radius = 0.dp,
         style = ThemeStyle(
             font = FontKind.MONO, shape = CardShape.PIXEL, effect = BgEffect.PIXEL_STARS, transition = ThemeMotion.STEP,
-            upperTitles = true, border = 3.dp,
+            upperTitles = true, border = 3.dp, sound = SoundKind.BLIP,
         ),
     )
     AppThemeId.GLASS -> Palette(
@@ -197,7 +204,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         positive = Color(0xFF86EFAC), negative = Color(0xFFFCA5A5),
         outline = Color(0x33FFFFFF),
         radius = 22.dp,
-        style = ThemeStyle(effect = BgEffect.GLASS, transition = ThemeMotion.FADE, border = 1.dp),
+        style = ThemeStyle(effect = BgEffect.GLASS, transition = ThemeMotion.FADE, border = 1.dp, sound = SoundKind.SOFT, tilt = true),
     )
     AppThemeId.COMIC -> Palette(
         isDark = false,
@@ -212,7 +219,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         radius = 6.dp,
         style = ThemeStyle(
             font = FontKind.CASUAL, effect = BgEffect.HALFTONE, transition = ThemeMotion.POP,
-            upperTitles = true, border = 2.5.dp, tiltOnPress = true,
+            upperTitles = true, border = 2.5.dp, tiltOnPress = true, sound = SoundKind.POP, bursts = true,
         ),
     )
     AppThemeId.CYBER -> Palette(
@@ -228,7 +235,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         radius = 0.dp,
         style = ThemeStyle(
             font = FontKind.CONDENSED, shape = CardShape.CUT, effect = BgEffect.CYBER, transition = ThemeMotion.GLITCH,
-            upperTitles = true, glow = true, border = 1.dp, titlePrefix = "// ",
+            upperTitles = true, glow = true, border = 1.dp, titlePrefix = "// ", sound = SoundKind.TICK,
         ),
     )
     AppThemeId.WINTER -> Palette(
@@ -242,7 +249,7 @@ fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Pal
         positive = Color(0xFF7CE0A6), negative = Color(0xFFFF4D6D),
         outline = Color(0xFF24446E),
         radius = 18.dp,
-        style = ThemeStyle(font = FontKind.SERIF, effect = BgEffect.SNOW, transition = ThemeMotion.FADE, glow = true),
+        style = ThemeStyle(font = FontKind.SERIF, effect = BgEffect.SNOW, transition = ThemeMotion.FADE, glow = true, sound = SoundKind.CHIME),
     )
     AppThemeId.STEAM -> Palette(
         isDark = true,

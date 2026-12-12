@@ -41,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -109,7 +111,12 @@ class AsyncVM<T>(private val loader: suspend () -> T) : ViewModel() {
 inline fun <reified T> rememberAsync(key: String, noinline loader: suspend () -> T): AsyncVM<T> =
     viewModel(key = key) { AsyncVM(loader) }
 
-fun friendly(e: Throwable): String = when (e) {
+fun friendly(e: Throwable): String {
+    com.davoa.mysteam.data.AppLog.error("UI", e)
+    return friendlyText(e)
+}
+
+private fun friendlyText(e: Throwable): String = when (e) {
     is java.net.UnknownHostException, is java.net.ConnectException -> "Нет подключения к интернету"
     is java.net.SocketTimeoutException -> "Steam долго не отвечает"
     is org.json.JSONException -> "Steam прислал непонятный ответ"
@@ -122,6 +129,8 @@ fun friendly(e: Throwable): String = when (e) {
 fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hapticsOn by com.davoa.mysteam.Graph.prefs.haptics.collectAsState()
+    val soundsOn by com.davoa.mysteam.Graph.prefs.sounds.collectAsState()
+    val centerHolder = remember { FloatArray(2) }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val style = palette.style
@@ -142,8 +151,19 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
             scaleY = scale
             rotationZ = tilt
         }
+        .then(
+            if (style.bursts) {
+                Modifier.onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    centerHolder[0] = pos.x + coords.size.width / 2f
+                    centerHolder[1] = pos.y + coords.size.height / 2f
+                }
+            } else Modifier,
+        )
         .clickable(interactionSource = source, indication = null) {
             if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            if (soundsOn) com.davoa.mysteam.fx.Sfx.play(style.sound)
+            if (style.bursts) com.davoa.mysteam.fx.ComicBurst.fire(centerHolder[0], centerHolder[1])
             onClick()
         }
 }

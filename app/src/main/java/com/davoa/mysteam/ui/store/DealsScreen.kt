@@ -154,7 +154,7 @@ fun DealsScreen(nav: NavController) {
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(160.dp),
             state = grid,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
