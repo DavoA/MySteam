@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
@@ -69,6 +71,17 @@ fun SettingsScreen(nav: NavController) {
     val region by Graph.prefs.region.collectAsState()
     val lang by Graph.prefs.language.collectAsState()
     val steamId by Graph.prefs.steamId.collectAsState()
+    val custom by Graph.prefs.custom.collectAsState()
+    val notify by Graph.prefs.notify.collectAsState()
+    val watches by Graph.prefs.watches.collectAsState()
+    val pc by Graph.prefs.pc.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        Graph.prefs.setNotify(granted)
+        if (granted) com.davoa.mysteam.work.DealsWorker.runNow(context)
+    }
     var keyText by remember { mutableStateOf(Graph.prefs.apiKey.value) }
     var keyVisible by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
@@ -88,8 +101,11 @@ fun SettingsScreen(nav: NavController) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(AppThemeId.entries) { id ->
-                    ThemePreview(id, selected = id == theme) { Graph.prefs.setTheme(id) }
+                    ThemePreview(id, custom, selected = id == theme) { Graph.prefs.setTheme(id) }
                 }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = theme == AppThemeId.CUSTOM) {
+                CustomThemeEditor(custom)
             }
 
             SettingsTitle(Icons.Rounded.Public, "Регион магазина", 1)
@@ -179,7 +195,113 @@ fun SettingsScreen(nav: NavController) {
                 )
             }
 
-            SettingsTitle(Icons.Rounded.Info, "О приложении", 5)
+            SettingsTitle(Icons.Rounded.Notifications, "Уведомления о скидках", 5)
+            SettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Скидки из вишлиста и ценовые пороги", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Проверяю каждые 6 часов и присылаю пуш, когда игра подешевела.",
+                            color = p.textMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = notify,
+                        onCheckedChange = { on ->
+                            if (!on) {
+                                Graph.prefs.setNotify(false)
+                            } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                !com.davoa.mysteam.work.DealsWorker.canNotify(context)
+                            ) {
+                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                Graph.prefs.setNotify(true)
+                                com.davoa.mysteam.work.DealsWorker.runNow(context)
+                            }
+                        },
+                    )
+                }
+                if (steamId == null) {
+                    Text("Для вишлиста нужен вход в Steam.", color = p.accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                PillChip("Проверить сейчас", selected = false) { com.davoa.mysteam.work.DealsWorker.runNow(context) }
+                if (watches.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("Слежу за ценой", color = p.text, fontWeight = FontWeight.SemiBold)
+                    watches.forEach { w ->
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(w.name, color = p.text, fontSize = 14.sp)
+                                Text("сообщить, когда будет ${w.label} или дешевле", color = p.textMuted, fontSize = 12.sp)
+                            }
+                            Text(
+                                "Убрать",
+                                color = p.negative,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { Graph.prefs.removeWatch(w.appId) }
+                                    .padding(8.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        "Ценовой порог можно поставить на странице любой игры.",
+                        color = p.textMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                Text(
+                    "Виджет со скидками можно добавить на рабочий стол: удерживай пустое место → Виджеты → MySteam.",
+                    color = p.textMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+
+            SettingsTitle(Icons.Rounded.Computer, "Мой ПК", 6)
+            SettingsCard {
+                Text(
+                    "Нужен для проверки «Пойдёт ли на моём ПК» на странице игры.",
+                    color = p.textMuted,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                var cpu by remember { mutableStateOf(pc.cpu) }
+                var gpu by remember { mutableStateOf(pc.gpu) }
+                var ram by remember { mutableStateOf(pc.ramGb.toString()) }
+                fun save() = Graph.prefs.setPc(com.davoa.mysteam.data.PcSpec(cpu.trim(), gpu.trim(), ram.toIntOrNull() ?: 0))
+                OutlinedTextField(
+                    value = cpu, onValueChange = { cpu = it; save() }, label = { Text("Процессор") },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = gpu, onValueChange = { gpu = it; save() }, label = { Text("Видеокарта") },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = ram, onValueChange = { ram = it.filter { c -> c.isDigit() }.take(3); save() },
+                    label = { Text("Оперативная память, ГБ") },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                val gpuScore = com.davoa.mysteam.data.PcCheck.userGpu(pc)
+                Text(
+                    if (gpuScore == null) "Видеокарту не узнал — напиши, например, «RTX 5070» или «RX 7800 XT»."
+                    else "Видеокарта распознана ✓",
+                    color = if (gpuScore == null) p.accent else p.positive,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            SettingsTitle(Icons.Rounded.Info, "О приложении", 7)
             SettingsCard {
                 Text("MySteam ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -225,9 +347,9 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** Mini mock-up of the app drawn in the theme's own colors. */
 @Composable
-private fun ThemePreview(id: AppThemeId, selected: Boolean, onClick: () -> Unit) {
+private fun ThemePreview(id: AppThemeId, custom: com.davoa.mysteam.ui.theme.CustomColors, selected: Boolean, onClick: () -> Unit) {
     val p = palette
-    val tp = paletteFor(id)
+    val tp = paletteFor(id, custom)
     val border by animateColorAsState(if (selected) p.primary else p.outline, tween(300), label = "themeBorder")
     val scale by animateFloatAsState(if (selected) 1f else 0.93f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "themeScale")
     val shape = RoundedCornerShape(20.dp)
@@ -330,5 +452,71 @@ private fun ThemePreview(id: AppThemeId, selected: Boolean, onClick: () -> Unit)
         Spacer(Modifier.height(8.dp))
         Text(id.title, color = p.text, fontWeight = FontWeight.Bold)
         Text(id.subtitle, color = p.textMuted, fontSize = 12.sp)
+    }
+}
+
+private val DARK_BGS = listOf(0xFF0D1117, 0xFF101418, 0xFF1A1B26, 0xFF0F1A14, 0xFF1B1020, 0xFF1E1E1E, 0xFF000000, 0xFF14213D)
+private val LIGHT_BGS = listOf(0xFFFFFFFF, 0xFFF7F7F5, 0xFFF1F5F9, 0xFFFFF8E7, 0xFFF3F0FF, 0xFFEFF7F1)
+private val ACCENTS = listOf(
+    0xFF66C0F4, 0xFF2979FF, 0xFF7C4DFF, 0xFF00E5FF, 0xFF1DE9B6, 0xFF00E676,
+    0xFFFFD600, 0xFFFF9100, 0xFFFF1744, 0xFFF50057, 0xFFFFFFFF, 0xFF111111,
+)
+
+/** Pick your own colors: dark or light base, background, main color and accent. */
+@Composable
+private fun CustomThemeEditor(c: com.davoa.mysteam.ui.theme.CustomColors) {
+    val p = palette
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .background(p.surface)
+            .border(1.dp, p.outline, RoundedCornerShape(p.radius + 6.dp))
+            .padding(16.dp),
+    ) {
+        Text("Своя тема", color = p.text, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip("Тёмная", c.dark) {
+                if (!c.dark) Graph.prefs.setCustom(c.copy(dark = true, bg = DARK_BGS[1]))
+            }
+            PillChip("Светлая", !c.dark) {
+                if (c.dark) Graph.prefs.setCustom(c.copy(dark = false, bg = LIGHT_BGS[1]))
+            }
+        }
+        SwatchRow("Фон", if (c.dark) DARK_BGS else LIGHT_BGS, c.bg) { Graph.prefs.setCustom(c.copy(bg = it)) }
+        SwatchRow("Основной цвет", ACCENTS, c.primary) { Graph.prefs.setCustom(c.copy(primary = it)) }
+        SwatchRow("Акцент и скидки", ACCENTS, c.accent) { Graph.prefs.setCustom(c.copy(accent = it)) }
+    }
+}
+
+@Composable
+private fun SwatchRow(title: String, colors: List<Long>, selected: Long, onPick: (Long) -> Unit) {
+    val p = palette
+    Text(title, color = p.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(colors) { value ->
+            val on = value == selected
+            val ring by animateColorAsState(if (on) p.text else Color.Transparent, tween(250), label = "ring")
+            val dotSize by androidx.compose.animation.core.animateDpAsState(if (on) 40.dp else 34.dp, spring(dampingRatio = 0.5f), label = "swatch")
+            Box(
+                Modifier
+                    .size(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .bounceClick { onPick(value) }
+                        .size(dotSize)
+                        .clip(CircleShape)
+                        .border(2.dp, ring, CircleShape)
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .background(Color(value))
+                        .border(1.dp, p.outline, CircleShape),
+                )
+            }
+        }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.davoa.mysteam.Graph
 import com.davoa.mysteam.data.Game
@@ -95,6 +97,7 @@ private fun StoreContent(data: StoreData, region: Region, nav: NavController, op
     val f = data.featured
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
         item { StoreHeader { nav.navigate(Routes.SETTINGS) } }
+        item { SaleBanner { nav.navigate(Routes.CALENDAR) } }
         val hero = f.specials.take(8)
         if (hero.isNotEmpty()) {
             item { HeroPager(hero) { g -> open(g, "hero", g.heroImages.first()) } }
@@ -312,5 +315,40 @@ private fun StoreSkeleton(onSettings: () -> Unit) {
         )
         SkeletonRow()
         SkeletonRow()
+    }
+}
+
+/** "Winter sale in N days" strip that opens the sales calendar. */
+@Composable
+private fun SaleBanner(onClick: () -> Unit) {
+    val p = palette
+    val sale = remember { com.davoa.mysteam.data.SteamEvents.nextSale() } ?: return
+    val now = java.time.ZonedDateTime.now()
+    val running = now.isAfter(sale.startsAt)
+    val days = java.time.Duration.between(now, if (running) sale.endsAt else sale.startsAt).toDays()
+    val text = when {
+        running -> "${sale.title} идёт! Осталось $days дн."
+        days <= 0 -> "${sale.title} начнётся сегодня в ${sale.startsAt.withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalTime()}"
+        else -> "${sale.title} через $days дн."
+    }
+    Row(
+        Modifier
+            .bounceClick(onClick)
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(p.radius + 6.dp))
+            .background(Brush.horizontalGradient(listOf(p.accent.copy(alpha = 0.25f), p.primary.copy(alpha = 0.18f))))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.Event,
+            null,
+            tint = p.accent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text("Календарь →", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }

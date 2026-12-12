@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -315,6 +317,12 @@ private fun LazyListScope.detailsContent(
     item(key = "stats") { StatsRow(d, summary, players) }
     if (my != null) {
         item(key = "my") { MyProgressCard(my, d.achievementsTotal, onAchievements) }
+    }
+    if (!d.isFree && d.priceCents != null) {
+        item(key = "watch") { PriceWatchRow(d) }
+    }
+    if (d.reqMin != null || d.reqRec != null) {
+        item(key = "pc") { PcCheckCard(d) }
     }
     if (d.movies.isNotEmpty() || d.screenshots.isNotEmpty()) {
         item(key = "media") { MediaRow(d, onShot, onMovie) }
@@ -856,7 +864,7 @@ private fun ReviewCard(r: Review, index: Int) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "${dateFormat.format(Date(r.timestamp * 1000))}  •  полезно: ${r.votesUp}",
+            "${r.dateText ?: dateFormat.format(Date(r.timestamp * 1000))}  •  полезно: ${r.votesUp}",
             color = p.textMuted,
             fontSize = 11.sp,
         )
@@ -913,5 +921,153 @@ private fun DetailsSkeleton() {
         }
         Spacer(Modifier.height(20.dp))
         SkeletonBox(Modifier.fillMaxWidth().height(140.dp))
+    }
+}
+
+@Composable
+private fun PriceWatchRow(d: GameDetails) {
+    val p = palette
+    val watches by Graph.prefs.watches.collectAsState()
+    val watch = watches.firstOrNull { it.appId == d.appId }
+    var dialog by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PillChip(
+            if (watch == null) "Следить за ценой" else "Порог: ${watch.label}",
+            selected = watch != null,
+            icon = Icons.Rounded.NotificationsActive,
+        ) { dialog = true }
+        if (watch != null) {
+            Text(
+                "убрать",
+                color = p.textMuted,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { Graph.prefs.removeWatch(d.appId) }
+                    .padding(8.dp),
+            )
+        }
+    }
+    if (dialog) {
+        PriceWatchDialog(d, watch?.maxCents) { dialog = false }
+    }
+}
+
+@Composable
+private fun PriceWatchDialog(d: GameDetails, current: Int?, onDismiss: () -> Unit) {
+    val p = palette
+    val context = LocalContext.current
+    val currency = d.currency ?: "USD"
+    val start = current ?: ((d.priceCents ?: 0) * 0.6).toInt()
+    var text by remember { mutableStateOf(String.format(Locale.US, "%.2f", start / 100.0)) }
+    val cents = text.replace(',', '.').toDoubleOrNull()?.let { (it * 100).toInt() }
+    val notifyOn by Graph.prefs.notify.collectAsState()
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+        titleContentColor = p.text,
+        textContentColor = p.text,
+        title = { Text("Следить за ценой") },
+        text = {
+            Column {
+                Text(
+                    "Сейчас ${d.finalPrice ?: "—"}. Пришлю уведомление, когда цена опустится до порога или ниже.",
+                    color = p.textMuted,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { it.isDigit() || it == '.' || it == ',' }.take(9) },
+                    label = { Text("Порог ($currency)") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                if (!notifyOn) {
+                    Text(
+                        "Уведомления выключены — включу их сам.",
+                        color = p.accent,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = cents != null && cents > 0,
+                onClick = {
+                    val c = cents ?: return@TextButton
+                    Graph.prefs.setWatch(
+                        com.davoa.mysteam.data.Watch(d.appId, d.name, c, SteamApi.formatCents(c, currency)),
+                    )
+                    if (!notifyOn && com.davoa.mysteam.work.DealsWorker.canNotify(context)) {
+                        Graph.prefs.setNotify(true)
+                    }
+                    com.davoa.mysteam.work.DealsWorker.runNow(context)
+                    onDismiss()
+                },
+            ) { Text("Следить", color = p.primary) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Отмена", color = p.textMuted) }
+        },
+    )
+}
+
+@Composable
+private fun PcCheckCard(d: GameDetails) {
+    val p = palette
+    val pc by Graph.prefs.pc.collectAsState()
+    val minText = remember(d.reqMin) { d.reqMin?.let { SteamApi.htmlToText(it) } }
+    val recText = remember(d.reqRec) { d.reqRec?.let { SteamApi.htmlToText(it) } }
+    val r = remember(pc, minText, recText) { com.davoa.mysteam.data.PcCheck.check(pc, minText, recText) }
+    val (color, title, sub) = when (r.verdict) {
+        com.davoa.mysteam.data.PcCheck.Verdict.RECOMMENDED ->
+            Triple(p.positive, "Пойдёт на высоких", "Твой ПК не хуже рекомендуемых требований")
+        com.davoa.mysteam.data.PcCheck.Verdict.MINIMUM ->
+            Triple(p.accent, "Пойдёт, но не на максимуме", "Проходишь минимальные требования, до рекомендуемых не дотягиваешь")
+        com.davoa.mysteam.data.PcCheck.Verdict.BELOW ->
+            Triple(p.negative, "Скорее всего не потянет", "Ниже минимальных требований")
+        com.davoa.mysteam.data.PcCheck.Verdict.UNKNOWN ->
+            Triple(p.textMuted, "Не удалось сравнить", "Не нашёл в требованиях знакомую видеокарту или объём памяти")
+    }
+    val shape = RoundedCornerShape(p.radius + 6.dp)
+    Row(
+        Modifier
+            .enterAnim(3)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.5f), shape)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Computer, null, tint = color, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.text, fontWeight = FontWeight.Bold)
+            Text(sub, color = p.textMuted, fontSize = 12.sp)
+            val ram = listOfNotNull(
+                r.minRam?.let { "мин. $it ГБ" },
+                r.recRam?.let { "рек. $it ГБ" },
+            ).joinToString(", ")
+            Text(
+                "${pc.gpu.ifBlank { "видеокарта не указана" }} · ${pc.ramGb} ГБ ОЗУ" + if (ram.isNotBlank()) "  (нужно: $ram)" else "",
+                color = p.textMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }

@@ -84,6 +84,8 @@ data class GameDetails(
     val achievementsTotal: Int = 0,
     val achievementIcons: List<String> = emptyList(),
     val movies: List<Movie> = emptyList(),
+    val priceCents: Int? = null,
+    val currency: String? = null,
 )
 
 data class Movie(val name: String, val thumb: String, val url: String?)
@@ -104,6 +106,7 @@ data class Review(
     val hours: Int,
     val votesUp: Int,
     val timestamp: Long,
+    val dateText: String? = null,
 )
 
 data class ReviewsInfo(
@@ -148,7 +151,14 @@ data class ProfileBundle(
     val keyError: String?,
 )
 
-data class PriceInfo(val discount: Int, val final: String?, val original: String?, val cents: Int?, val free: Boolean)
+data class PriceInfo(
+    val discount: Int,
+    val final: String?,
+    val original: String?,
+    val cents: Int?,
+    val free: Boolean,
+    val currency: String? = null,
+)
 
 /** Store regions offered in settings. `steps` are the price caps for the cheap-deals filter. */
 data class Region(
@@ -181,4 +191,41 @@ data class Achievement(
     val achieved: Boolean,
     val unlockTime: Long,
     val globalPercent: Float?,
+)
+
+data class Friend(
+    val steamId: String,
+    val name: String,
+    val avatar: String,
+    /** 0 offline, 1 online, 2 busy, 3 away, 4 snooze, 5 trade, 6 play */
+    val state: Int,
+    val game: String?,
+    val gameId: Int?,
+    val lastLogoff: Long,
+) {
+    val online: Boolean get() = state != 0
+}
+
+data class CommonGame(val appId: Int, val name: String, val myMinutes: Int, val theirMinutes: Int)
+
+data class FriendCompare(
+    val friend: Friend,
+    val common: List<CommonGame>,
+    val onlyMine: Int,
+    val onlyTheirs: Int,
+    val theirTotalMinutes: Int,
+    val theirsPrivate: Boolean,
+)
+
+data class AchievementPair(val achievement: Achievement, val theirs: Boolean?)
+
+data class LibStats(
+    val totalMinutes: Int,
+    val games: Int,
+    val played: Int,
+    val unplayed: Int,
+    val top: List<OwnedGame>,
+    val value: String?,
+    val genres: List<Pair<String, Int>>,
+    val rare: List<Pair<String, Achievement>>,
 )

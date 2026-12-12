@@ -13,6 +13,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -22,7 +24,8 @@ enum class AppThemeId(val key: String, val title: String, val subtitle: String) 
     STEAM("steam", "Steam", "Классика"),
     NEON("neon", "Неон", "Киберпанк"),
     MINIMAL("minimal", "Минимал", "Светлая"),
-    MIDNIGHT("midnight", "Полночь", "Чёрный и золото");
+    MIDNIGHT("midnight", "Полночь", "Чёрный и золото"),
+    CUSTOM("custom", "Своя", "Твои цвета");
 
     companion object {
         fun from(key: String?): AppThemeId = entries.firstOrNull { it.key == key } ?: STEAM
@@ -49,7 +52,40 @@ data class Palette(
     val radius: Dp,
 )
 
-fun paletteFor(id: AppThemeId): Palette = when (id) {
+/** Colors of the user's own theme, edited in settings. */
+data class CustomColors(val dark: Boolean, val bg: Long, val primary: Long, val accent: Long) {
+    companion object {
+        val DEFAULT = CustomColors(dark = true, bg = 0xFF101418, primary = 0xFF7C4DFF, accent = 0xFF00E5FF)
+    }
+}
+
+fun customPalette(c: CustomColors): Palette {
+    val bg = Color(c.bg)
+    val primary = Color(c.primary)
+    val accent = Color(c.accent)
+    val text = if (c.dark) Color(0xFFF2F2F2) else Color(0xFF141414)
+    return Palette(
+        isDark = c.dark,
+        bg = bg,
+        bg2 = lerp(bg, Color.Black, if (c.dark) 0.3f else 0.05f),
+        surface = if (c.dark) lerp(bg, Color.White, 0.06f) else Color.White,
+        surfaceHi = lerp(bg, if (c.dark) Color.White else Color.Black, if (c.dark) 0.13f else 0.07f),
+        primary = primary,
+        onPrimary = if (primary.luminance() > 0.5f) Color.Black else Color.White,
+        accent = accent,
+        text = text,
+        textMuted = lerp(text, bg, 0.42f),
+        discountBg = accent,
+        discountText = if (accent.luminance() > 0.5f) Color.Black else Color.White,
+        positive = primary,
+        negative = Color(0xFFE5484D),
+        outline = lerp(bg, text, 0.14f),
+        radius = 14.dp,
+    )
+}
+
+fun paletteFor(id: AppThemeId, custom: CustomColors = CustomColors.DEFAULT): Palette = when (id) {
+    AppThemeId.CUSTOM -> customPalette(custom)
     AppThemeId.STEAM -> Palette(
         isDark = true,
         bg = Color(0xFF1B2838), bg2 = Color(0xFF171A21),
@@ -118,8 +154,8 @@ private val AppTypography = Typography(
 
 /** Theme switching animates every color, so changing theme in settings morphs smoothly. */
 @Composable
-fun MySteamTheme(id: AppThemeId, content: @Composable () -> Unit) {
-    val t = paletteFor(id)
+fun MySteamTheme(id: AppThemeId, custom: CustomColors, content: @Composable () -> Unit) {
+    val t = paletteFor(id, custom)
     val spec = tween<Color>(durationMillis = 650)
     val bg by animateColorAsState(t.bg, spec, label = "bg")
     val bg2 by animateColorAsState(t.bg2, spec, label = "bg2")

@@ -16,10 +16,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Graph.init(this)
         super.onCreate(savedInstanceState)
+        com.davoa.mysteam.work.DealsWorker.schedule(this)
         enableEdgeToEdge()
         setContent {
             val themeId by Graph.prefs.theme.collectAsState()
-            val dark = paletteFor(themeId).isDark
+            val custom by Graph.prefs.custom.collectAsState()
+            val dark = paletteFor(themeId, custom).isDark
             DisposableEffect(dark) {
                 val transparent = android.graphics.Color.TRANSPARENT
                 val style = if (dark) {
@@ -30,7 +32,7 @@ class MainActivity : ComponentActivity() {
                 this@MainActivity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose { }
             }
-            MySteamTheme(themeId) {
+            MySteamTheme(themeId, custom) {
                 AppRoot()
             }
         }

@@ -16,7 +16,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Key
@@ -218,6 +222,10 @@ private fun ProfileContent(b: ProfileBundle, nav: NavController, hasKey: Boolean
                 if (b.owned != null) {
                     MenuRow(Icons.Rounded.GridView, "Библиотека", "${b.owned.size} игр") { nav.navigate(Routes.LIBRARY) }
                 }
+                MenuRow(Icons.Rounded.BarChart, "Моя статистика", null) { nav.navigate(Routes.STATS) }
+                MenuRow(Icons.Rounded.Casino, "Во что поиграть?", null) { nav.navigate(Routes.PICK) }
+                MenuRow(Icons.Rounded.Group, "Друзья", null) { nav.navigate(Routes.FRIENDS) }
+                MenuRow(Icons.Rounded.Event, "Календарь распродаж", null) { nav.navigate(Routes.CALENDAR) }
                 MenuRow(Icons.Rounded.Favorite, "Вишлист", null) { nav.openTab(Routes.WISHLIST) }
                 MenuRow(Icons.Rounded.Language, "Профиль в браузере", null) {
                     uri.openUri("https://steamcommunity.com/profiles/${profile.steamId}")

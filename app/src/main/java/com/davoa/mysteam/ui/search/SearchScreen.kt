@@ -13,6 +13,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.unit.sp
+import com.davoa.mysteam.data.regionOf
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,24 +65,62 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+
+/** Store tags for the filter sheet (Steam tag ids). */
+val SEARCH_TAGS = listOf(
+    19 to "Экшен", 21 to "Приключения", 122 to "RPG", 9 to "Стратегия", 599 to "Симулятор",
+    1774 to "Шутер", 1695 to "Открытый мир", 1662 to "Выживание", 1667 to "Хоррор", 1716 to "Рогалик",
+    29482 to "Соулслайк", 1742 to "Сюжетная", 3859 to "Мультиплеер", 1685 to "Кооператив",
+    1625 to "Платформер", 1664 to "Головоломка", 699 to "Гонки", 701 to "Спорт", 4085 to "Аниме",
+    3964 to "Пиксельная графика", 492 to "Инди", 597 to "Казуальная", 113 to "Бесплатная",
+)
+
+val SEARCH_SORTS = listOf(
+    "" to "По релевантности",
+    "Reviews_DESC" to "По отзывам",
+    "Price_ASC" to "Сначала дешёвые",
+    "Released_DESC" to "Новые",
+)
+
+data class SearchFilters(
+    val tags: Set<Int> = emptySet(),
+    val maxPrice: Int? = null,
+    val onlySale: Boolean = false,
+    val sort: String = "",
+) {
+    val active: Boolean get() = tags.isNotEmpty() || maxPrice != null || onlySale || sort.isNotEmpty()
+    val count: Int get() = tags.size + (if (maxPrice != null) 1 else 0) + (if (onlySale) 1 else 0) + (if (sort.isNotEmpty()) 1 else 0)
+}
 
 class SearchVM : ViewModel() {
     val query = MutableStateFlow("")
+    val filters = MutableStateFlow(SearchFilters())
     var state by mutableStateOf<Load<List<Game>>?>(null)
+        private set
+    var total by mutableIntStateOf(0)
         private set
 
     init {
         viewModelScope.launch {
-            query.collectLatest { q ->
-                if (q.isBlank()) {
+            combine(query, filters) { q, f -> q to f }.collectLatest { (q, f) ->
+                if (q.isBlank() && !f.active) {
                     state = null
                     return@collectLatest
                 }
                 delay(350)
                 state = Load.Loading
                 state = try {
-                    Load.Ready(Graph.api.search(q.trim()))
+                    if (f.active) {
+                        val page = Graph.api.searchAdvanced(q.trim(), f.tags.toList(), f.maxPrice, f.onlySale, f.sort, 0)
+                        total = page.total
+                        Load.Ready(page.items)
+                    } else {
+                        val list = Graph.api.search(q.trim())
+                        total = list.size
+                        Load.Ready(list)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -87,6 +136,8 @@ fun SearchScreen(nav: NavController) {
     val p = palette
     val vm: SearchVM = viewModel()
     val query by vm.query.collectAsState()
+    val filters by vm.filters.collectAsState()
+    var sheet by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
@@ -135,9 +186,43 @@ fun SearchScreen(nav: NavController) {
                     tint = p.textMuted,
                     modifier = Modifier.bounceClick { vm.query.value = "" },
                 )
+                Spacer(Modifier.width(10.dp))
+            }
+            Box(
+                Modifier
+                    .bounceClick { sheet = true }
+                    .clip(CircleShape)
+                    .background(if (filters.active) p.primary else p.surfaceHi)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Tune, null, tint = if (filters.active) p.onPrimary else p.text, modifier = Modifier.size(18.dp))
+                    if (filters.active) {
+                        Spacer(Modifier.width(4.dp))
+                        Text("${filters.count}", color = p.onPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        if (filters.active) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (filters.onlySale) item { PillChip("Со скидкой", true) { vm.filters.value = filters.copy(onlySale = false) } }
+                filters.maxPrice?.let { mp -> item { PillChip("до ${regionOf(Graph.prefs.region.value).money(mp)}", true) { vm.filters.value = filters.copy(maxPrice = null) } } }
+                items(filters.tags.toList()) { t ->
+                    PillChip(SEARCH_TAGS.firstOrNull { it.first == t }?.second ?: "#$t", true) {
+                        vm.filters.value = filters.copy(tags = filters.tags - t)
+                    }
+                }
+                item { PillChip("Сбросить", false) { vm.filters.value = SearchFilters() } }
             }
         }
 
+        if (sheet) {
+            FilterSheet(filters, onChange = { vm.filters.value = it }, onDismiss = { sheet = false })
+        }
         AnimatedContent(
             targetState = vm.state,
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
@@ -177,6 +262,53 @@ fun SearchScreen(nav: NavController) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(filters: SearchFilters, onChange: (SearchFilters) -> Unit, onDismiss: () -> Unit) {
+    val p = palette
+    val region = regionOf(Graph.prefs.region.value)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = p.surface) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            Text("Фильтры", color = p.text, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(16.dp))
+            Text("Цена", color = p.textMuted, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillChip("Любая", filters.maxPrice == null) { onChange(filters.copy(maxPrice = null)) }
+                region.steps.forEach { step ->
+                    PillChip("до ${region.money(step)}", filters.maxPrice == step) { onChange(filters.copy(maxPrice = step)) }
+                }
+                PillChip("Только со скидкой", filters.onlySale, Icons.Rounded.LocalOffer) { onChange(filters.copy(onlySale = !filters.onlySale)) }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Сортировка", color = p.textMuted, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SEARCH_SORTS.forEach { (key, label) ->
+                    PillChip(label, filters.sort == key) { onChange(filters.copy(sort = key)) }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Жанры и метки", color = p.textMuted, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SEARCH_TAGS.forEach { (id, label) ->
+                    val on = id in filters.tags
+                    PillChip(label, on) { onChange(filters.copy(tags = if (on) filters.tags - id else filters.tags + id)) }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            PillChip("Сбросить всё", false) { onChange(SearchFilters()) }
+        }
+    }
+}
+
 @Composable
 private fun SearchHint() {
     val p = palette
@@ -206,6 +338,8 @@ private fun SearchHint() {
         )
         Spacer(Modifier.height(16.dp))
         Text("Найди любую игру в Steam", color = p.text, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text("или открой фильтры — жанры, цена, скидки", color = p.textMuted, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(4.dp))
         Text("Цены сразу для твоего региона", color = p.textMuted, style = MaterialTheme.typography.bodyMedium)
     }

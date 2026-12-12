@@ -45,6 +45,12 @@ import androidx.navigation.navArgument
 import com.davoa.mysteam.ui.common.LocalNavAnimScope
 import com.davoa.mysteam.ui.common.LocalSharedScope
 import com.davoa.mysteam.ui.common.bounceClick
+import com.davoa.mysteam.ui.extra.CalendarScreen
+import com.davoa.mysteam.ui.extra.CompareAchievementsScreen
+import com.davoa.mysteam.ui.extra.FriendScreen
+import com.davoa.mysteam.ui.extra.FriendsScreen
+import com.davoa.mysteam.ui.extra.PickGameScreen
+import com.davoa.mysteam.ui.extra.StatsScreen
 import com.davoa.mysteam.ui.game.AchievementsScreen
 import com.davoa.mysteam.ui.game.GameScreen
 import com.davoa.mysteam.ui.game.PlayerScreen
@@ -72,6 +78,12 @@ object Routes {
     const val VIEWER = "viewer/{appId}/{index}"
     const val PLAYER = "player?url={url}&title={title}"
     const val ACHIEVEMENTS = "achievements/{appId}"
+    const val CALENDAR = "calendar"
+    const val PICK = "pick"
+    const val STATS = "stats"
+    const val FRIENDS = "friends"
+    const val FRIEND = "friend/{friendId}"
+    const val COMPARE = "compare/{friendId}/{appId}"
 
     fun game(appId: Int, tag: String, img: String?) =
         "game/$appId?tag=${Uri.encode(tag)}&img=${Uri.encode(img.orEmpty())}"
@@ -81,6 +93,10 @@ object Routes {
     fun player(url: String, title: String) = "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}"
 
     fun achievements(appId: Int) = "achievements/$appId"
+
+    fun friend(id: String) = "friend/$id"
+
+    fun compareAchievements(friendId: String, appId: Int) = "compare/$friendId/$appId"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -210,6 +226,31 @@ fun AppRoot() {
                                 appId = args?.getInt("appId") ?: 0,
                                 tag = args?.getString("tag").orEmpty(),
                                 img = args?.getString("img").orEmpty(),
+                            )
+                        }
+                    }
+                    composable(Routes.CALENDAR) { NavScope(this) { CalendarScreen(nav) } }
+                    composable(Routes.PICK) { NavScope(this) { PickGameScreen(nav) } }
+                    composable(Routes.STATS) { NavScope(this) { StatsScreen(nav) } }
+                    composable(Routes.FRIENDS) { NavScope(this) { FriendsScreen(nav) } }
+                    composable(
+                        Routes.FRIEND,
+                        arguments = listOf(navArgument("friendId") { type = NavType.StringType }),
+                    ) { e ->
+                        NavScope(this) { FriendScreen(nav, e.arguments?.getString("friendId").orEmpty()) }
+                    }
+                    composable(
+                        Routes.COMPARE,
+                        arguments = listOf(
+                            navArgument("friendId") { type = NavType.StringType },
+                            navArgument("appId") { type = NavType.IntType },
+                        ),
+                    ) { e ->
+                        NavScope(this) {
+                            CompareAchievementsScreen(
+                                nav,
+                                e.arguments?.getString("friendId").orEmpty(),
+                                e.arguments?.getInt("appId") ?: 0,
                             )
                         }
                     }
