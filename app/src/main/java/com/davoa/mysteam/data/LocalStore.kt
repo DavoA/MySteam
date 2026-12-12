@@ -146,6 +146,28 @@ class LocalStore(context: Context) {
         return entry.optString("cur") to list
     }
 
+    // ------------------------------------------------------------------ notes
+
+    fun note(appId: Int): String = root.optJSONObject("notes")?.optString(appId.toString()).orEmpty()
+
+    fun setNote(appId: Int, text: String) {
+        val o = root.optJSONObject("notes") ?: JSONObject().also { root.put("notes", it) }
+        if (text.isBlank()) o.remove(appId.toString()) else o.put(appId.toString(), text)
+        save()
+    }
+
+    // ----------------------------------------------------------------- backup
+
+    fun exportJson(): JSONObject = JSONObject(root.toString())
+
+    fun importJson(o: JSONObject) {
+        o.keys().forEach { k -> root.put(k, o.get(k)) }
+        save()
+        _backlog.value = readBacklog()
+        _shelves.value = readShelves()
+        _plan.value = readIntSet("plan")
+    }
+
     // ----------------------------------------------------------- news seen
 
     fun newsSeen(appId: Int): Long = root.optJSONObject("news")?.optLong(appId.toString()) ?: 0L

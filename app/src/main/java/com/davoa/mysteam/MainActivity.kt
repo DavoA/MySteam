@@ -13,10 +13,19 @@ import com.davoa.mysteam.ui.theme.MySteamTheme
 import com.davoa.mysteam.ui.theme.paletteFor
 
 class MainActivity : ComponentActivity() {
+    /** Where an app-icon shortcut asked us to go (search / deals / wishlist). */
+    private val shortcut = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        shortcut.value = intent.data?.host
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Graph.init(this)
         super.onCreate(savedInstanceState)
         com.davoa.mysteam.work.DealsWorker.schedule(this)
+        shortcut.value = intent?.data?.host
         enableEdgeToEdge()
         setContent {
             val themeId by Graph.prefs.theme.collectAsState()
@@ -33,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             MySteamTheme(themeId, custom) {
-                AppRoot()
+                AppRoot(shortcut.value) { shortcut.value = null }
             }
         }
     }

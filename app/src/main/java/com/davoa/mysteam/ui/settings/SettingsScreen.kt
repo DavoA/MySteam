@@ -22,7 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Info
@@ -283,7 +286,118 @@ fun SettingsScreen(nav: NavController) {
                 )
             }
 
-            SettingsTitle(Icons.Rounded.Computer, "Мой ПК", 6)
+            SettingsTitle(Icons.Rounded.TrackChanges, "Скидочный радар", 6)
+            SettingsCard {
+                val radar by Graph.prefs.radar.collectAsState()
+                val radarMin by Graph.prefs.radarMin.collectAsState()
+                val radarTags by Graph.prefs.radarTags.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Большие скидки на любимые жанры", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Пуш, когда игра выбранных жанров с отзывами от 80% уходит в скидку от $radarMin%. Не только из вишлиста.",
+                            color = p.textMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = radar,
+                        onCheckedChange = { on ->
+                            Graph.prefs.setRadar(on)
+                            if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                !com.davoa.mysteam.work.DealsWorker.canNotify(context)
+                            ) {
+                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                }
+                Text("Скидка от", color = p.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(50, 60, 70, 80, 90).forEach { v ->
+                        PillChip("$v%", radarMin == v) { Graph.prefs.setRadarMin(v) }
+                    }
+                }
+                Text("Жанры (до 4)", color = p.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.davoa.mysteam.ui.search.SEARCH_TAGS.forEach { (tagId, label) ->
+                        val on = tagId in radarTags
+                        PillChip(label, on) {
+                            if (on) Graph.prefs.setRadarTags(radarTags - tagId)
+                            else if (radarTags.size < 4) Graph.prefs.setRadarTags(radarTags + tagId)
+                        }
+                    }
+                }
+            }
+
+            SettingsTitle(Icons.Rounded.Tune, "Поведение", 7)
+            SettingsCard {
+                val idle by Graph.prefs.idleReminder.collectAsState()
+                val haptics by Graph.prefs.haptics.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("«Давно не играл»", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text("Раз в неделю, если в заброшенной игре вышло обновление", color = p.textMuted, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(checked = idle, onCheckedChange = { Graph.prefs.setIdleReminder(it) })
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Вибрация", color = p.text, fontWeight = FontWeight.SemiBold)
+                        Text("Лёгкий отклик при нажатиях и в рулетке", color = p.textMuted, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(checked = haptics, onCheckedChange = { Graph.prefs.setHaptics(it) })
+                }
+            }
+
+            SettingsTitle(Icons.Rounded.Backup, "Резервная копия", 8)
+            SettingsCard {
+                val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+                ) { uri ->
+                    if (uri != null) {
+                        val ok = runCatching {
+                            val json = org.json.JSONObject()
+                                .put("app", "MySteam")
+                                .put("version", 1)
+                                .put("prefs", Graph.prefs.exportJson())
+                                .put("local", Graph.local.exportJson())
+                            context.contentResolver.openOutputStream(uri)?.use { it.write(json.toString(2).toByteArray()) }
+                        }.isSuccess
+                        android.widget.Toast.makeText(context, if (ok) "Копия сохранена" else "Не удалось сохранить", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        val ok = runCatching {
+                            val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
+                            val json = org.json.JSONObject(text)
+                            json.optJSONObject("prefs")?.let { Graph.prefs.importJson(it) }
+                            json.optJSONObject("local")?.let { Graph.local.importJson(it) }
+                        }.isSuccess
+                        android.widget.Toast.makeText(
+                            context,
+                            if (ok) "Восстановлено: бэклог, полки, заметки, пороги цен, план покупок" else "Файл не подошёл",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+                Text(
+                    "Бэклог, полки, заметки, история цен, пороги цен, план покупок, список рулетки и настройки — в один файл. API ключ и вход не сохраняются.",
+                    color = p.textMuted,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillChip("Сохранить копию", true) { exporter.launch("mysteam-backup.json") }
+                    PillChip("Восстановить", false) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                }
+            }
+
+            SettingsTitle(Icons.Rounded.Computer, "Мой ПК", 9)
             SettingsCard {
                 Text(
                     "Нужен для проверки «Пойдёт ли на моём ПК» на странице игры.",
@@ -320,7 +434,7 @@ fun SettingsScreen(nav: NavController) {
                 )
             }
 
-            SettingsTitle(Icons.Rounded.Info, "О приложении", 7)
+            SettingsTitle(Icons.Rounded.Info, "О приложении", 10)
             SettingsCard {
                 Text("MySteam ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.SemiBold)
                 Text(

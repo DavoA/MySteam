@@ -182,6 +182,97 @@ class Prefs(context: Context) {
 
     fun widgetTime(): Long = sp.getLong("widget_time", 0L)
 
+    // ------------------------------------------------------- discount radar
+
+    private val _radar = MutableStateFlow(sp.getBoolean("radar", false))
+    val radar: StateFlow<Boolean> = _radar
+    private val _radarMin = MutableStateFlow(sp.getInt("radar_min", 70))
+    val radarMin: StateFlow<Int> = _radarMin
+    private val _radarTags = MutableStateFlow(
+        (sp.getStringSet("radar_tags", setOf("122", "19", "21")) ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet(),
+    )
+    val radarTags: StateFlow<Set<Int>> = _radarTags
+
+    fun setRadar(on: Boolean) {
+        _radar.value = on
+        sp.edit().putBoolean("radar", on).apply()
+    }
+
+    fun setRadarMin(v: Int) {
+        _radarMin.value = v
+        sp.edit().putInt("radar_min", v).apply()
+    }
+
+    fun setRadarTags(v: Set<Int>) {
+        _radarTags.value = v
+        sp.edit().putStringSet("radar_tags", v.map { it.toString() }.toSet()).apply()
+    }
+
+    // ------------------------------------------------------------- reminders
+
+    private val _idleReminder = MutableStateFlow(sp.getBoolean("idle_reminder", true))
+    val idleReminder: StateFlow<Boolean> = _idleReminder
+
+    fun setIdleReminder(on: Boolean) {
+        _idleReminder.value = on
+        sp.edit().putBoolean("idle_reminder", on).apply()
+    }
+
+    fun longValue(key: String): Long = sp.getLong(key, 0L)
+
+    fun setLongValue(key: String, v: Long) {
+        sp.edit().putLong(key, v).apply()
+    }
+
+    fun stringValue(key: String): String = sp.getString(key, "") ?: ""
+
+    fun setStringValue(key: String, v: String) {
+        sp.edit().putString(key, v).apply()
+    }
+
+    // ---------------------------------------------------------------- haptics
+
+    private val _haptics = MutableStateFlow(sp.getBoolean("haptics", true))
+    val haptics: StateFlow<Boolean> = _haptics
+
+    fun setHaptics(on: Boolean) {
+        _haptics.value = on
+        sp.edit().putBoolean("haptics", on).apply()
+    }
+
+    // ----------------------------------------------------------------- backup
+
+    /** Settings worth keeping across reinstalls (no API key or login). */
+    fun exportJson(): JSONObject = JSONObject().apply {
+        put("theme", _theme.value.key)
+        put("custom", JSONObject().put("dark", _custom.value.dark).put("bg", _custom.value.bg)
+            .put("primary", _custom.value.primary).put("accent", _custom.value.accent))
+        put("region", _region.value)
+        put("lang", _language.value)
+        put("watches", JSONArray(sp.getString("watches", "[]") ?: "[]"))
+        put("pick_list", JSONArray(_pickList.value.toList()))
+        put("pc", JSONObject().put("cpu", _pc.value.cpu).put("gpu", _pc.value.gpu).put("ram", _pc.value.ramGb))
+        put("radar_tags", JSONArray(_radarTags.value.toList()))
+        put("radar_min", _radarMin.value)
+    }
+
+    fun importJson(o: JSONObject) {
+        o.optString("theme").takeIf { it.isNotBlank() }?.let { setTheme(AppThemeId.from(it)) }
+        o.optJSONObject("custom")?.let {
+            setCustom(CustomColors(it.optBoolean("dark", true), it.optLong("bg"), it.optLong("primary"), it.optLong("accent")))
+        }
+        o.optString("region").takeIf { it.isNotBlank() }?.let { setRegion(it) }
+        o.optString("lang").takeIf { it.isNotBlank() }?.let { setLanguage(it) }
+        o.optJSONArray("watches")?.let { arr ->
+            sp.edit().putString("watches", arr.toString()).apply()
+            _watches.value = loadWatches()
+        }
+        o.optJSONArray("pick_list")?.let { arr -> setPickList((0 until arr.length()).map { arr.optInt(it) }.toSet()) }
+        o.optJSONObject("pc")?.let { setPc(PcSpec(it.optString("cpu"), it.optString("gpu"), it.optInt("ram"))) }
+        o.optJSONArray("radar_tags")?.let { arr -> setRadarTags((0 until arr.length()).map { arr.optInt(it) }.toSet()) }
+        if (o.has("radar_min")) setRadarMin(o.optInt("radar_min", 70))
+    }
+
     fun widgetText(key: String): String = sp.getString("wt_$key", "") ?: ""
 
     fun setWidgetText(key: String, value: String) {

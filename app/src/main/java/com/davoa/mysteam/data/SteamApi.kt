@@ -178,6 +178,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             priceCents = finalCents,
             isFree = finalCents == 0,
             badge = rating?.let { "отзывы $it%" },
+            rating = rating,
         )
     }
 
@@ -434,6 +435,13 @@ class SteamApi(context: Context, private val prefs: Prefs) {
 
     @Volatile private var wishCache: MutableSet<Int>? = null
 
+    private val _wishlistChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Bumps every time the app adds/removes a wishlist game, so screens can reload. */
+    val wishlistChanges: kotlinx.coroutines.flow.StateFlow<Int> = _wishlistChanges
+
+    /** What the app knows is on the wishlist right now (null if never loaded). */
+    fun wishlistSnapshot(): Set<Int>? = wishCache?.toSet()
+
     private suspend fun wishlistIds(steamId: String): List<Int> {
         val o = JSONObject(get("$API/IWishlistService/GetWishlist/v1/?steamid=$steamId"))
         val ids = o.optJSONObject("response")?.optJSONArray("items").objects()
@@ -491,6 +499,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
     private fun updateWishCache(appId: Int, add: Boolean) {
         val set = wishCache ?: java.util.Collections.synchronizedSet(mutableSetOf<Int>()).also { wishCache = it }
         if (add) set.add(appId) else set.remove(appId)
+        _wishlistChanges.value = _wishlistChanges.value + 1
     }
 
     private suspend fun getItems(ids: List<Int>): List<JSONObject> {

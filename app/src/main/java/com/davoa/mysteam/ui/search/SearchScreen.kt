@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -140,6 +141,12 @@ fun SearchScreen(nav: NavController) {
     val filters by vm.filters.collectAsState()
     var sheet by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val said = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) vm.query.value = said
+    }
     // Point the camera at a box, poster or screen — the title is read with on-device text recognition
     val camera = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview(),
@@ -204,6 +211,26 @@ fun SearchScreen(nav: NavController) {
                 )
                 Spacer(Modifier.width(10.dp))
             }
+            Icon(
+                Icons.Rounded.Mic,
+                "Голосовой поиск",
+                tint = p.textMuted,
+                modifier = Modifier
+                    .bounceClick {
+                        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                            )
+                            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Скажи название игры")
+                        }
+                        runCatching { voice.launch(intent) }.onFailure {
+                            android.widget.Toast.makeText(context, "Голосовой ввод недоступен на телефоне", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .padding(horizontal = 4.dp),
+            )
             Icon(
                 Icons.Rounded.PhotoCamera,
                 "Сканировать название",

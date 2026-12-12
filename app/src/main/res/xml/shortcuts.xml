@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/sc_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mysteam://search"
+            android:targetClass="com.davoa.mysteam.MainActivity"
+            android:targetPackage="com.davoa.mysteam" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_deals"
+        android:shortcutId="deals"
+        android:shortcutShortLabel="@string/sc_deals">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mysteam://deals"
+            android:targetClass="com.davoa.mysteam.MainActivity"
+            android:targetPackage="com.davoa.mysteam" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/sc_wishlist"
+        android:shortcutId="wishlist"
+        android:shortcutShortLabel="@string/sc_wishlist">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="mysteam://wishlist"
+            android:targetClass="com.davoa.mysteam.MainActivity"
+            android:targetPackage="com.davoa.mysteam" />
+    </shortcut>
+</shortcuts>

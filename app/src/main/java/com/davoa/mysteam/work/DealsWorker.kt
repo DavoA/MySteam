@@ -68,6 +68,80 @@ class DealsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             }
         }
 
+        val now = System.currentTimeMillis()
+        val canPush = canNotify(applicationContext)
+
+        // Discount radar: big discounts on well-reviewed games of your favourite genres
+        if (prefs.radar.value && canPush && now - prefs.longValue("radar_time") > 12 * 3600_000L) {
+            runCatching {
+                val min = prefs.radarMin.value
+                val seenRadar = prefs.intMap("radar_seen").toMutableMap()
+                val found = prefs.radarTags.value.take(4).flatMap { tag ->
+                    runCatching {
+                        api.searchAdvanced("", listOf(tag), null, onlySale = true, sort = "Reviews_DESC", start = 0).items
+                    }.getOrDefault(emptyList())
+                }.distinctBy { it.appId }
+                    .filter { it.discount >= min && (it.rating ?: 0) >= 80 && (seenRadar[it.appId] ?: 0) < it.discount }
+                    .sortedByDescending { it.discount }
+                if (found.isNotEmpty()) {
+                    val text = found.take(5).joinToString("\n") { "-${it.discount}%  ${it.name}  ${it.finalPrice.orEmpty()}" }
+                    notify(applicationContext, 4001, "Скидочный радар: ${found.size} находок", text)
+                }
+                found.forEach { seenRadar[it.appId] = it.discount }
+                prefs.setIntMap("radar_seen", seenRadar)
+                prefs.setLongValue("radar_time", now)
+            }
+        }
+
+        // A day before the big sale ends: remind about the purchase plan
+        runCatching {
+            val zNow = java.time.ZonedDateTime.now()
+            val sale = com.davoa.mysteam.data.SteamEvents.nextSale(zNow)
+            if (sale != null && canPush && zNow.isAfter(sale.startsAt)) {
+                val hoursLeft = java.time.Duration.between(zNow, sale.endsAt).toHours()
+                val tag = sale.title + sale.start
+                if (hoursLeft in 0..30 && prefs.stringValue("sale_reminded") != tag) {
+                    val plan = Graph.local.plan.value
+                    val planned = wishlist.filter { it.appId in plan && it.discount > 0 }
+                    val text = if (planned.isEmpty()) {
+                        "Осталось меньше суток — загляни в вишлист, пока скидки не закончились."
+                    } else {
+                        "В плане покупок ${planned.size} игр со скидкой: " + planned.take(4).joinToString(", ") { it.name }
+                    }
+                    notify(applicationContext, 4002, "${sale.title} заканчивается", text)
+                    prefs.setStringValue("sale_reminded", tag)
+                }
+            }
+        }
+
+        // "Haven't played in a while" — at most once a week, only when the game got news
+        if (prefs.idleReminder.value && canPush && steamId != null && key.isNotBlank() &&
+            now - prefs.longValue("idle_time") > 6 * 24 * 3600_000L
+        ) {
+            runCatching {
+                val nowSec = now / 1000
+                val candidates = api.library(steamId, key).games
+                    .filter { it.mine != false && it.minutes >= 120 && it.lastPlayed > 0 }
+                    .filter { (nowSec - it.lastPlayed) / 86400 in 30..150 }
+                    .sortedByDescending { it.minutes }
+                    .take(5)
+                for (g in candidates) {
+                    val news = runCatching { api.news(g.appId).firstOrNull() }.getOrNull() ?: continue
+                    if (news.date > g.lastPlayed) {
+                        val days = (nowSec - g.lastPlayed) / 86400
+                        notify(
+                            applicationContext,
+                            4003,
+                            "Давно не заходил в ${g.name}",
+                            "Ты не запускал игру уже $days дн., а там вышло: ${news.title}",
+                        )
+                        break
+                    }
+                }
+                prefs.setLongValue("idle_time", now)
+            }
+        }
+
         // Big updates in the games you play
         if (prefs.notifyNews.value && steamId != null && key.isNotBlank()) {
             runCatching {

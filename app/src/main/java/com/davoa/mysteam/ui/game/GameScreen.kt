@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -159,6 +160,15 @@ class ReviewsVM(private val appId: Int) : ViewModel() {
 
 @Composable
 fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
+    // The whole page takes on the colors of the game's cover
+    val cover = rememberCoverPalette(Img.header(appId))
+    androidx.compose.runtime.CompositionLocalProvider(com.davoa.mysteam.ui.theme.LocalPalette provides cover) {
+        GameScreenContent(nav, appId, tag, img)
+    }
+}
+
+@Composable
+private fun GameScreenContent(nav: NavController, appId: Int, tag: String, img: String) {
     val p = palette
     val cc by Graph.prefs.region.collectAsState()
     val lang by Graph.prefs.language.collectAsState()
@@ -337,6 +347,7 @@ private fun LazyListScope.detailsContent(
         item(key = "media") { MediaRow(d, onShot, onMovie) }
     }
     item(key = "about") { AboutBlock(d) }
+    item(key = "notes") { NotesCard(d.appId) }
     if (d.achievementsTotal > 0) {
         item(key = "ach") { AchievementsPreview(d, onAchievements, canOpen = my != null) }
     }
@@ -1080,6 +1091,57 @@ private fun PcCheckCard(d: GameDetails) {
                 color = p.textMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** Your own notes about the game, saved on the phone as you type. */
+@Composable
+private fun NotesCard(appId: Int) {
+    val p = palette
+    var text by remember(appId) { mutableStateOf(Graph.local.note(appId)) }
+    var open by remember(appId) { mutableStateOf(text.isNotBlank()) }
+    LaunchedEffect(text) {
+        kotlinx.coroutines.delay(500)
+        Graph.local.setNote(appId, text)
+    }
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .background(p.surface)
+            .animateContentSize(),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { open = !open }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.EditNote, null, tint = p.primary)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (text.isBlank()) "Заметки" else "Заметки · ${text.lines().first().take(30)}",
+                color = p.text,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (open) {
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(4000) },
+                placeholder = { Text("Где остановился, что хотел сделать, коды…") },
+                minLines = 3,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             )
         }
     }

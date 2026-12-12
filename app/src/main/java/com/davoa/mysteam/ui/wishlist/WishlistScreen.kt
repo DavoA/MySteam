@@ -68,6 +68,17 @@ fun WishlistScreen(nav: NavController) {
             return@Column
         }
         val vm = rememberAsync("wish-$id-$cc-$lang") { Graph.api.wishlistGames(id) }
+        // Auto-refresh: when a game is added/removed in the app, and each time you open the tab
+        val changes by Graph.api.wishlistChanges.collectAsState()
+        LaunchedEffect(changes) {
+            if (changes > 0) {
+                kotlinx.coroutines.delay(1500)
+                vm.load(refresh = true)
+            }
+        }
+        LaunchedEffect(Unit) {
+            if (vm.state is Load.Ready) vm.load(refresh = true)
+        }
         var sort by rememberSaveable { mutableStateOf(WishSort.ORDER) }
         var onlySale by rememberSaveable { mutableStateOf(false) }
 
@@ -82,7 +93,10 @@ fun WishlistScreen(nav: NavController) {
                 }
                 is Load.Error -> ErrorView(s.message) { vm.load() }
                 is Load.Ready -> {
-                    val all = s.data
+                    val all = remember(s.data, changes) {
+                        val snapshot = Graph.api.wishlistSnapshot()
+                        if (snapshot == null) s.data else s.data.filter { it.appId in snapshot }
+                    }
                     if (all.isEmpty()) {
                         Text(
                             "Вишлист пуст или скрыт настройками приватности Steam.",

@@ -140,8 +140,16 @@ private fun NavScope(scope: AnimatedVisibilityScope, content: @Composable () -> 
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
     val nav = rememberNavController()
+    LaunchedEffect(shortcut) {
+        when (shortcut) {
+            "search" -> nav.openTab(Routes.SEARCH)
+            "wishlist" -> nav.openTab(Routes.WISHLIST)
+            "deals" -> nav.navigate(Routes.DEALS) { launchSingleTop = true }
+        }
+        if (shortcut != null) onShortcutHandled()
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val p = palette

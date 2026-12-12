@@ -104,6 +104,8 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
     var spinning by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     val wobble = remember { Animatable(0f) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticsOn by Graph.prefs.haptics.collectAsState()
 
     fun spin() {
         if (spinning || candidates.isEmpty()) return
@@ -113,11 +115,13 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
             val steps = 22
             for (i in 0 until steps) {
                 current = candidates.random()
+                if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 // Starts fast, slows down like a real slot machine
                 delay(40L + (i * i * 1.3f).toLong())
             }
             spinning = false
             done = true
+            if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             wobble.snapTo(0.85f)
             wobble.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessLow))
         }

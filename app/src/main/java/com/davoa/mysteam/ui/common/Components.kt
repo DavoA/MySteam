@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -119,6 +120,8 @@ fun friendly(e: Throwable): String = when (e) {
 
 /** Springy press feedback instead of the plain ripple. Put it first in the chain. */
 fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticsOn by com.davoa.mysteam.Graph.prefs.haptics.collectAsState()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -131,7 +134,10 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
             scaleX = scale
             scaleY = scale
         }
-        .clickable(interactionSource = source, indication = null, onClick = onClick)
+        .clickable(interactionSource = source, indication = null) {
+            if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
 }
 
 /** Fade + rise on first appearance; remembered so it doesn't replay when coming back. */
@@ -477,4 +483,59 @@ fun countUp(target: Int): Int {
         a.animateTo(target.toFloat(), tween(1300, easing = FastOutSlowInEasing))
     }
     return a.value.toInt()
+}
+
+/** Blend two palettes; used to tint the game page with its cover colors. */
+fun lerpPalette(a: com.davoa.mysteam.ui.theme.Palette, b: com.davoa.mysteam.ui.theme.Palette, t: Float): com.davoa.mysteam.ui.theme.Palette {
+    if (t <= 0f) return a
+    if (t >= 1f) return b
+    fun c(x: Color, y: Color) = androidx.compose.ui.graphics.lerp(x, y, t)
+    return a.copy(
+        bg = c(a.bg, b.bg), bg2 = c(a.bg2, b.bg2), surface = c(a.surface, b.surface), surfaceHi = c(a.surfaceHi, b.surfaceHi),
+        primary = c(a.primary, b.primary), onPrimary = c(a.onPrimary, b.onPrimary), accent = c(a.accent, b.accent),
+        outline = c(a.outline, b.outline), positive = c(a.positive, b.positive),
+    )
+}
+
+/** Palette tinted with the main colors of a game's cover (animated in). */
+@Composable
+fun rememberCoverPalette(url: String?): com.davoa.mysteam.ui.theme.Palette {
+    val base = palette
+    val context = LocalContext.current
+    var colors by remember(url) { mutableStateOf<Pair<Color, Color>?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrBlank()) return@LaunchedEffect
+        runCatching {
+            val request = ImageRequest.Builder(context).data(url).allowHardware(false).size(160).build()
+            val result = coil.Coil.imageLoader(context).execute(request)
+            val bitmap = (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching
+            val pal = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                androidx.palette.graphics.Palette.from(bitmap).generate()
+            }
+            val vibrant = pal.vibrantSwatch?.rgb ?: pal.lightVibrantSwatch?.rgb ?: pal.dominantSwatch?.rgb
+            val dark = pal.darkMutedSwatch?.rgb ?: pal.darkVibrantSwatch?.rgb ?: pal.dominantSwatch?.rgb
+            if (vibrant != null && dark != null) colors = Color(vibrant) to Color(dark)
+        }
+    }
+    val t by animateFloatAsState(if (colors != null) 1f else 0f, tween(800), label = "cover")
+    val pair = colors ?: return base
+    val (v, d) = pair
+    fun l(x: Color, y: Color, f: Float) = androidx.compose.ui.graphics.lerp(x, y, f)
+    val primary = when {
+        base.isDark && v.luminance() < 0.3f -> l(v, Color.White, 0.45f)
+        !base.isDark && v.luminance() > 0.6f -> l(v, Color.Black, 0.45f)
+        else -> v
+    }
+    val tinted = base.copy(
+        bg = if (base.isDark) l(base.bg, d, 0.6f) else l(base.bg, v, 0.07f),
+        bg2 = if (base.isDark) l(base.bg2, d, 0.35f) else l(base.bg2, v, 0.05f),
+        surface = if (base.isDark) l(base.surface, l(d, Color.White, 0.06f), 0.6f) else l(base.surface, v, 0.04f),
+        surfaceHi = l(base.surfaceHi, v, 0.2f),
+        primary = primary,
+        onPrimary = if (primary.luminance() > 0.5f) Color.Black else Color.White,
+        accent = l(primary, if (base.isDark) Color.White else Color.Black, 0.25f),
+        outline = l(base.outline, v, 0.3f),
+        positive = primary,
+    )
+    return lerpPalette(base, tinted, t)
 }

@@ -26,6 +26,8 @@ data class Game(
     val isFree: Boolean = false,
     /** Small extra line under the price, e.g. peak players. */
     val badge: String? = null,
+    /** Share of positive reviews, when known. */
+    val rating: Int? = null,
 ) {
     val heroImages: List<String> get() = listOf(Img.capsule(appId)) + images
 }
