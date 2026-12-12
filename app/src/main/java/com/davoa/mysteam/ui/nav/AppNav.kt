@@ -1,0 +1,273 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.davoa.mysteam.ui.nav
+
+import android.app.Activity
+import android.net.Uri
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.davoa.mysteam.ui.common.LocalNavAnimScope
+import com.davoa.mysteam.ui.common.LocalSharedScope
+import com.davoa.mysteam.ui.common.bounceClick
+import com.davoa.mysteam.ui.game.GameScreen
+import com.davoa.mysteam.ui.game.ViewerScreen
+import com.davoa.mysteam.ui.profile.LibraryScreen
+import com.davoa.mysteam.ui.profile.LoginScreen
+import com.davoa.mysteam.ui.profile.ProfileScreen
+import com.davoa.mysteam.ui.search.SearchScreen
+import com.davoa.mysteam.ui.settings.SettingsScreen
+import com.davoa.mysteam.ui.store.DealsScreen
+import com.davoa.mysteam.ui.store.StoreScreen
+import com.davoa.mysteam.ui.theme.palette
+import com.davoa.mysteam.ui.wishlist.WishlistScreen
+
+object Routes {
+    const val STORE = "store"
+    const val SEARCH = "search"
+    const val WISHLIST = "wishlist"
+    const val PROFILE = "profile"
+    const val SETTINGS = "settings"
+    const val DEALS = "deals"
+    const val LOGIN = "login"
+    const val LIBRARY = "library"
+    const val GAME = "game/{appId}?tag={tag}&img={img}"
+    const val VIEWER = "viewer/{appId}/{index}"
+
+    fun game(appId: Int, tag: String, img: String?) =
+        "game/$appId?tag=${Uri.encode(tag)}&img=${Uri.encode(img.orEmpty())}"
+
+    fun viewer(appId: Int, index: Int) = "viewer/$appId/$index"
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val TABS = listOf(
+    Tab(Routes.STORE, "Магазин", Icons.Rounded.Storefront),
+    Tab(Routes.SEARCH, "Поиск", Icons.Rounded.Search),
+    Tab(Routes.WISHLIST, "Вишлист", Icons.Rounded.Favorite),
+    Tab(Routes.PROFILE, "Профиль", Icons.Rounded.Person),
+)
+private val TAB_ROUTES = TABS.map { it.route }.toSet()
+
+private fun NavBackStackEntry.isTab() = destination.route in TAB_ROUTES
+
+/** Switch tabs like a real app: one copy of each tab, state kept, back goes to the store. */
+fun NavController.openTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun NavScope(scope: AnimatedVisibilityScope, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalNavAnimScope provides scope, content = content)
+}
+
+@Composable
+fun AppRoot() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val p = palette
+    val context = LocalContext.current
+
+    // Back on the store screen no longer kills the app at once: it asks for a second swipe.
+    var lastBack by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = route == Routes.STORE) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBack < 2000) {
+            (context as? Activity)?.finish()
+        } else {
+            lastBack = now
+            Toast.makeText(context, "Проведи ещё раз, чтобы выйти", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(p.bg, p.bg2))),
+    ) {
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedScope provides this) {
+                NavHost(
+                    navController = nav,
+                    startDestination = Routes.STORE,
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = {
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.97f)
+                        } else {
+                            slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Start,
+                                tween(380, easing = FastOutSlowInEasing),
+                            ) { it / 3 } + fadeIn(tween(300))
+                        }
+                    },
+                    exitTransition = {
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeOut(tween(200))
+                        } else {
+                            slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.Start,
+                                tween(380, easing = FastOutSlowInEasing),
+                            ) { it / 5 } + fadeOut(tween(300))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeIn(tween(260))
+                        } else {
+                            slideIntoContainer(
+                                AnimatedContentTransitionScope.SlideDirection.End,
+                                tween(380, easing = FastOutSlowInEasing),
+                            ) { it / 5 } + fadeIn(tween(300))
+                        }
+                    },
+                    popExitTransition = {
+                        if (initialState.isTab() && targetState.isTab()) {
+                            fadeOut(tween(200))
+                        } else {
+                            slideOutOfContainer(
+                                AnimatedContentTransitionScope.SlideDirection.End,
+                                tween(380, easing = FastOutSlowInEasing),
+                            ) { it / 3 } + fadeOut(tween(260))
+                        }
+                    },
+                ) {
+                    composable(Routes.STORE) { NavScope(this) { StoreScreen(nav) } }
+                    composable(Routes.SEARCH) { NavScope(this) { SearchScreen(nav) } }
+                    composable(Routes.WISHLIST) { NavScope(this) { WishlistScreen(nav) } }
+                    composable(Routes.PROFILE) { NavScope(this) { ProfileScreen(nav) } }
+                    composable(Routes.SETTINGS) { NavScope(this) { SettingsScreen(nav) } }
+                    composable(Routes.DEALS) { NavScope(this) { DealsScreen(nav) } }
+                    composable(Routes.LOGIN) { NavScope(this) { LoginScreen(nav) } }
+                    composable(Routes.LIBRARY) { NavScope(this) { LibraryScreen(nav) } }
+                    composable(
+                        Routes.GAME,
+                        arguments = listOf(
+                            navArgument("appId") { type = NavType.IntType },
+                            navArgument("tag") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("img") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                        ),
+                    ) { e ->
+                        val args = e.arguments
+                        NavScope(this) {
+                            GameScreen(
+                                nav = nav,
+                                appId = args?.getInt("appId") ?: 0,
+                                tag = args?.getString("tag").orEmpty(),
+                                img = args?.getString("img").orEmpty(),
+                            )
+                        }
+                    }
+                    composable(
+                        Routes.VIEWER,
+                        arguments = listOf(
+                            navArgument("appId") { type = NavType.IntType },
+                            navArgument("index") { type = NavType.IntType },
+                        ),
+                    ) { e ->
+                        ViewerScreen(
+                            nav = nav,
+                            appId = e.arguments?.getInt("appId") ?: 0,
+                            start = e.arguments?.getInt("index") ?: 0,
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = route in TAB_ROUTES,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(spring(dampingRatio = 0.75f, stiffness = 380f)) { it } + fadeIn(),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(220)),
+        ) {
+            BottomBar(current = route) { nav.openTab(it) }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
+    val p = palette
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .shadow(18.dp, shape, ambientColor = p.primary, spotColor = p.primary)
+            .clip(shape)
+            .background(p.surface.copy(alpha = 0.97f))
+            .border(1.dp, p.outline, shape)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TABS.forEach { tab ->
+            val selected = tab.route == current
+            val bg by animateColorAsState(if (selected) p.primary else Color.Transparent, tween(320), label = "tabBg")
+            val fg by animateColorAsState(if (selected) p.onPrimary else p.textMuted, tween(320), label = "tabFg")
+            Row(
+                Modifier
+                    .bounceClick { onSelect(tab.route) }
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(bg)
+                    .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 400f))
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(tab.icon, tab.label, tint = fg, modifier = Modifier.size(22.dp))
+                if (selected) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(tab.label, color = fg, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}

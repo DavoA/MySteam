@@ -1,0 +1,445 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.davoa.mysteam.ui.common
+
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.davoa.mysteam.data.Game
+import com.davoa.mysteam.data.Load
+import com.davoa.mysteam.ui.theme.palette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// ------------------------------------------------------------ shared elements
+
+val LocalSharedScope = compositionLocalOf<SharedTransitionScope?> { null }
+val LocalNavAnimScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** Image that flies between a card and the game page. */
+@Composable
+fun Modifier.sharedImage(key: String): Modifier {
+    val shared = LocalSharedScope.current
+    val anim = LocalNavAnimScope.current
+    if (shared == null || anim == null) return this
+    val state = with(shared) { rememberSharedContentState(key) }
+    return with(shared) { this@sharedImage.sharedElement(state, anim) }
+}
+
+// ------------------------------------------------------------------ loading
+
+class AsyncVM<T>(private val loader: suspend () -> T) : ViewModel() {
+    var state by mutableStateOf<Load<T>>(Load.Loading)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+
+    init {
+        load()
+    }
+
+    fun load(refresh: Boolean = false) {
+        viewModelScope.launch {
+            if (refresh) refreshing = true else if (state !is Load.Ready) state = Load.Loading
+            state = try {
+                Load.Ready(loader())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (refresh && state is Load.Ready) state else Load.Error(friendly(e))
+            }
+            refreshing = false
+        }
+    }
+}
+
+@Composable
+inline fun <reified T> rememberAsync(key: String, noinline loader: suspend () -> T): AsyncVM<T> =
+    viewModel(key = key) { AsyncVM(loader) }
+
+fun friendly(e: Throwable): String = when (e) {
+    is java.net.UnknownHostException, is java.net.ConnectException -> "Нет подключения к интернету"
+    is java.net.SocketTimeoutException -> "Steam долго не отвечает"
+    is org.json.JSONException -> "Steam прислал непонятный ответ"
+    else -> e.message ?: "Что-то пошло не так"
+}
+
+// -------------------------------------------------------------- modifiers
+
+/** Springy press feedback instead of the plain ripple. Put it first in the chain. */
+fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "press",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(interactionSource = source, indication = null, onClick = onClick)
+}
+
+/** Fade + rise on first appearance; remembered so it doesn't replay when coming back. */
+@Composable
+fun Modifier.enterAnim(index: Int = 0): Modifier {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!shown) {
+            delay(index.coerceAtMost(10) * 45L)
+            progress.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+            shown = true
+        }
+    }
+    return this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 48f
+    }
+}
+
+fun Modifier.shimmer(): Modifier = composed {
+    val p = palette
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val x = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
+        label = "shimmerX",
+    )
+    this.drawBehind {
+        val w = size.width
+        drawRect(
+            Brush.linearGradient(
+                colors = listOf(p.surface, p.surfaceHi, p.surface),
+                start = Offset(w * x.value - w, 0f),
+                end = Offset(w * x.value, size.height),
+            ),
+        )
+    }
+}
+
+// ------------------------------------------------------------------ images
+
+/** Tries each URL in turn until one loads. */
+@Composable
+fun GameImage(
+    urls: List<String>,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    var index by remember(urls) { mutableIntStateOf(0) }
+    Box(modifier.background(palette.surfaceHi)) {
+        if (index < urls.size) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(urls[index])
+                    .crossfade(350)
+                    .build(),
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+                onError = { index += 1 },
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ pieces
+
+@Composable
+fun PriceTag(game: Game, big: Boolean = false) =
+    PriceTag(game.discount, game.finalPrice, game.originalPrice, game.isFree, big)
+
+@Composable
+fun PriceTag(discount: Int, final: String?, original: String?, isFree: Boolean, big: Boolean = false) {
+    val p = palette
+    val fs = if (big) 18.sp else 13.sp
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (discount > 0) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(p.discountBg)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text("-$discount%", color = p.discountText, fontWeight = FontWeight.Black, fontSize = fs)
+            }
+            Spacer(Modifier.width(8.dp))
+            if (original != null) {
+                Text(
+                    original,
+                    color = p.textMuted,
+                    fontSize = fs * 0.85f,
+                    textDecoration = TextDecoration.LineThrough,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+        val label = when {
+            isFree -> "Бесплатно"
+            final != null -> final
+            else -> "—"
+        }
+        Text(
+            label,
+            color = p.text,
+            fontWeight = FontWeight.Bold,
+            fontSize = fs,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Horizontal card used in store rows. */
+@Composable
+fun GameCapsule(game: Game, tag: String, index: Int, width: Dp = 240.dp, onClick: () -> Unit) {
+    val p = palette
+    Column(
+        Modifier
+            .enterAnim(index)
+            .bounceClick(onClick)
+            .width(width),
+    ) {
+        GameImage(
+            game.images,
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(460f / 215f)
+                .sharedImage("img-$tag-${game.appId}")
+                .clip(RoundedCornerShape(p.radius)),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            game.name,
+            color = p.text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        PriceTag(game)
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    val p = palette
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 4.dp, height = 20.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(p.primary, p.accent))),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title,
+            color = p.text,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (action != null) {
+            Text(
+                action,
+                color = p.primary,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun PillChip(text: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    val p = palette
+    val bg by animateColorAsState(if (selected) p.primary else p.surface, tween(260), label = "chipBg")
+    val fg by animateColorAsState(if (selected) p.onPrimary else p.text, tween(260), label = "chipFg")
+    val border by animateColorAsState(if (selected) Color.Transparent else p.outline, tween(260), label = "chipBorder")
+    Row(
+        Modifier
+            .bounceClick(onClick)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.dp, border, CircleShape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+@Composable
+fun RoundIconButton(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    container: Color = palette.surface.copy(alpha = 0.85f),
+    tint: Color = palette.text,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .bounceClick(onClick)
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+fun ScreenTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, onClick = onBack)
+        } else {
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = palette.text,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
+
+@Composable
+fun ErrorView(message: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    val p = palette
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Rounded.CloudOff, null, tint = p.textMuted, modifier = Modifier.size(56.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(message, color = p.text, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(16.dp))
+        PillChip("Повторить", selected = true, onClick = onRetry)
+    }
+}
+
+@Composable
+fun SkeletonBox(modifier: Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(palette.radius))
+            .shimmer(),
+    )
+}
+
+@Composable
+fun SkeletonRow() {
+    Column {
+        SkeletonBox(
+            Modifier
+                .padding(start = 20.dp, top = 24.dp, bottom = 12.dp)
+                .size(width = 180.dp, height = 22.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(3) {
+                Column {
+                    SkeletonBox(Modifier.size(width = 240.dp, height = 112.dp))
+                    Spacer(Modifier.height(8.dp))
+                    SkeletonBox(Modifier.size(width = 150.dp, height = 14.dp))
+                }
+            }
+        }
+    }
+}
+
+fun formatNumber(n: Int): String = String.format(java.util.Locale.US, "%,d", n).replace(",", " ")
+
+/** Animated number that counts up from zero. */
+@Composable
+fun countUp(target: Int): Int {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        a.animateTo(target.toFloat(), tween(1300, easing = FastOutSlowInEasing))
+    }
+    return a.value.toInt()
+}

@@ -1,0 +1,145 @@
+package com.davoa.mysteam.data
+
+/** Image URLs on Steam's CDN, built from the app id. */
+object Img {
+    private const val CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps"
+    private const val OLD = "https://cdn.akamai.steamstatic.com/steam/apps"
+
+    fun header(id: Int) = "$CDN/$id/header.jpg"
+    fun headerOld(id: Int) = "$OLD/$id/header.jpg"
+    fun capsule(id: Int) = "$CDN/$id/capsule_616x353.jpg"
+    fun portrait(id: Int) = "$CDN/$id/library_600x900.jpg"
+    fun hero(id: Int) = "$CDN/$id/library_hero.jpg"
+    fun defaults(id: Int) = listOf(header(id), headerOld(id))
+}
+
+/** A game as shown in lists and cards. */
+data class Game(
+    val appId: Int,
+    val name: String,
+    /** Candidate images, best first; the UI falls back to the next one if a URL fails. */
+    val images: List<String>,
+    val discount: Int = 0,
+    val finalPrice: String? = null,
+    val originalPrice: String? = null,
+    val priceCents: Int? = null,
+    val isFree: Boolean = false,
+) {
+    val heroImages: List<String> get() = listOf(Img.capsule(appId)) + images
+}
+
+sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data class Error(val message: String) : Load<Nothing>
+    data class Ready<T>(val data: T) : Load<T>
+}
+
+data class Featured(
+    val specials: List<Game>,
+    val topSellers: List<Game>,
+    val newReleases: List<Game>,
+    val comingSoon: List<Game>,
+)
+
+data class StoreData(val featured: Featured, val cheap: List<Game>)
+
+data class DealsPage(val items: List<Game>, val raw: Int, val total: Int)
+
+data class Screenshot(val thumb: String, val full: String)
+
+data class GameDetails(
+    val appId: Int,
+    val name: String,
+    val header: String?,
+    val background: String?,
+    val shortDescription: String,
+    val aboutHtml: String,
+    val developers: List<String>,
+    val publishers: List<String>,
+    val releaseDate: String,
+    val comingSoon: Boolean,
+    val genres: List<String>,
+    val categories: List<String>,
+    val screenshots: List<Screenshot>,
+    val isFree: Boolean,
+    val finalPrice: String?,
+    val originalPrice: String?,
+    val discount: Int,
+    val metacritic: Int?,
+    val recommendations: Int?,
+    val platforms: List<String>,
+    val languagesHtml: String,
+    val reqMin: String?,
+    val reqRec: String?,
+    val website: String?,
+    val requiredAge: Int,
+)
+
+data class Review(
+    val text: String,
+    val positive: Boolean,
+    val hours: Int,
+    val votesUp: Int,
+    val timestamp: Long,
+)
+
+data class ReviewsInfo(
+    val description: String,
+    val positive: Int,
+    val total: Int,
+    val reviews: List<Review>,
+) {
+    val percent: Int get() = if (total == 0) 0 else (positive * 100f / total).toInt()
+}
+
+data class Profile(
+    val steamId: String,
+    val name: String,
+    val avatar: String,
+    val state: String,
+    val stateMessage: String,
+    val location: String,
+    val realName: String,
+    val memberSince: String,
+    val summary: String,
+)
+
+data class OwnedGame(
+    val appId: Int,
+    val name: String,
+    val minutes: Int,
+    val minutes2w: Int,
+    val lastPlayed: Long,
+)
+
+data class ProfileBundle(
+    val profile: Profile,
+    val level: Int?,
+    val owned: List<OwnedGame>?,
+    val recent: List<OwnedGame>?,
+    val keyError: String?,
+)
+
+data class PriceInfo(val discount: Int, val final: String?, val original: String?, val cents: Int?, val free: Boolean)
+
+/** Store regions offered in settings. `steps` are the price caps for the cheap-deals filter. */
+data class Region(
+    val code: String,
+    val title: String,
+    val symbol: String,
+    val steps: List<Int>,
+    val symbolAfter: Boolean = false,
+) {
+    fun money(v: Int) = if (symbolAfter) "$v $symbol" else "$symbol$v"
+}
+
+val REGIONS = listOf(
+    Region("am", "Армения (USD)", "$", listOf(5, 10, 20, 30)),
+    Region("us", "США", "$", listOf(5, 10, 20, 30)),
+    Region("ru", "Россия", "₽", listOf(150, 300, 600, 1000), symbolAfter = true),
+    Region("kz", "Казахстан", "₸", listOf(1000, 2500, 5000, 8000), symbolAfter = true),
+    Region("de", "Европа (EUR)", "€", listOf(5, 10, 20, 30), symbolAfter = true),
+    Region("gb", "Великобритания", "£", listOf(5, 10, 20, 30)),
+)
+
+fun regionOf(code: String): Region = REGIONS.firstOrNull { it.code == code } ?: REGIONS[0]
