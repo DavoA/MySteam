@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.CookieManager
 import androidx.core.text.HtmlCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,16 +44,20 @@ class SteamApi(context: Context, private val prefs: Prefs) {
 
     fun cachedDetails(appId: Int): GameDetails? = detailsCache["$appId-$cc-$lang"]
 
-    private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", USER_AGENT)
-            .header(
-                "Accept-Language",
-                if (lang == "russian") "ru-RU,ru;q=0.9,en;q=0.7" else "en-US,en;q=0.9",
-            )
-            .header("Cookie", "birthtime=568022401; lastagecheckage=1-0-1988; wants_mature_content=1")
-            .build()
+    private suspend fun get(url: String, browserLike: Boolean = true): String = withContext(Dispatchers.IO) {
+        val builder = Request.Builder().url(url)
+        if (browserLike) {
+            builder
+                .header("User-Agent", USER_AGENT)
+                .header(
+                    "Accept-Language",
+                    if (lang == "russian") "ru-RU,ru;q=0.9,en;q=0.7" else "en-US,en;q=0.9",
+                )
+                .header("Cookie", "birthtime=568022401; lastagecheckage=1-0-1988; wants_mature_content=1")
+        } else {
+            builder.header("User-Agent", "MySteam/1.0 (Android)").header("Accept", "application/json")
+        }
+        val request = builder.build()
         client.newCall(request).execute().use { response ->
             if (response.code == 401 || response.code == 403) throw AuthException()
             if (!response.isSuccessful) throw IOException("Steam ответил ошибкой ${response.code}")
@@ -226,13 +231,34 @@ class SteamApi(context: Context, private val prefs: Prefs) {
      * [cursor] is "*" for the first page. Falls back to the "recent" ordering if Steam refuses.
      */
     suspend fun reviewsPage(appId: Int, type: String, language: String, cursor: String, filter: String): ReviewsPage {
-        val o = JSONObject(
-            get(
-                "$STORE/appreviews/$appId?json=1&filter=$filter&language=$language&review_type=$type" +
-                    "&purchase_type=all&num_per_page=20&day_range=365&cursor=${Uri.encode(cursor)}",
-            ),
+        val cursorPart = if (cursor == "*") "&cursor=*" else "&cursor=${Uri.encode(cursor)}"
+        val base = "$STORE/appreviews/$appId?json=1&language=$language&review_type=$type&purchase_type=all&num_per_page=20"
+        // Steam is picky about this endpoint, so try a few request shapes before giving up.
+        val attempts = listOf(
+            "$base&filter=$filter$cursorPart" to false,
+            "$base&filter=$filter&day_range=365$cursorPart" to false,
+            "$base$cursorPart" to false,
+            "$base&filter=$filter$cursorPart" to true,
         )
-        if (o.optInt("success", 0) != 1) throw IOException("Steam не отдал отзывы")
+        var o: JSONObject? = null
+        var lastProblem = ""
+        for ((url, browserLike) in attempts) {
+            val body = try {
+                get(url, browserLike)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastProblem = e.message.orEmpty()
+                continue
+            }
+            val parsed = lenientJson(body)
+            if (parsed != null && parsed.optInt("success", 0) == 1) {
+                o = parsed
+                break
+            }
+            lastProblem = "ответ: " + body.take(90).replace(Regex("\\s+"), " ")
+        }
+        if (o == null) throw IOException("Steam не отдал отзывы ($lastProblem)")
         val s = o.optJSONObject("query_summary")
         val summary = if (cursor == "*" && s != null && s.has("total_reviews")) {
             val pos = s.optInt("total_positive")
@@ -667,6 +693,13 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             val nf = NumberFormat.getCurrencyInstance(locale)
             runCatching { nf.currency = Currency.getInstance(currency) }
             return nf.format(cents / 100.0)
+        }
+
+        /** Parses JSON even with a BOM or junk before the first brace. */
+        fun lenientJson(body: String): JSONObject? {
+            val start = body.indexOf('{')
+            if (start < 0) return null
+            return runCatching { JSONObject(body.substring(start)) }.getOrNull()
         }
 
         fun groupNumber(n: Int): String = String.format(Locale.US, "%,d", n).replace(",", " ")
