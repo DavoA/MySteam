@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -174,15 +175,17 @@ fun Modifier.shimmer(): Modifier = composed {
 
 // ------------------------------------------------------------------ images
 
-/** Tries each URL in turn until one loads. */
+/** Tries each URL in turn until one loads; if none do, draws a neat placeholder with the title. */
 @Composable
 fun GameImage(
     urls: List<String>,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    title: String? = null,
 ) {
+    val p = palette
     var index by remember(urls) { mutableIntStateOf(0) }
-    Box(modifier.background(palette.surfaceHi)) {
+    Box(modifier.background(p.surfaceHi), contentAlignment = Alignment.Center) {
         if (index < urls.size) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
@@ -194,6 +197,33 @@ fun GameImage(
                 modifier = Modifier.fillMaxSize(),
                 onError = { index += 1 },
             )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(p.primary.copy(alpha = 0.35f), p.surfaceHi, p.accent.copy(alpha = 0.3f)),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(8.dp)) {
+                    Icon(Icons.Rounded.SportsEsports, null, tint = p.text.copy(alpha = 0.6f), modifier = Modifier.size(28.dp))
+                    if (!title.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            title,
+                            color = p.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -262,6 +292,7 @@ fun GameCapsule(game: Game, tag: String, index: Int, width: Dp = 240.dp, onClick
                 .aspectRatio(460f / 215f)
                 .sharedImage("img-$tag-${game.appId}")
                 .clip(RoundedCornerShape(p.radius)),
+            title = game.name,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -274,6 +305,10 @@ fun GameCapsule(game: Game, tag: String, index: Int, width: Dp = 240.dp, onClick
         )
         Spacer(Modifier.height(4.dp))
         PriceTag(game)
+        if (game.badge != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(game.badge, color = p.textMuted, fontSize = 11.sp, maxLines = 1)
+        }
     }
 }
 

@@ -31,6 +31,12 @@ import com.davoa.mysteam.ui.common.*
 import com.davoa.mysteam.ui.nav.Routes
 import com.davoa.mysteam.ui.theme.palette
 
+private enum class Owner(val title: String) {
+    ALL("Все"),
+    MINE("Мои"),
+    FAMILY("От семьи"),
+}
+
 private enum class LibSort(val title: String) {
     HOURS("Больше часов"),
     RECENT("Недавние"),
@@ -54,7 +60,8 @@ fun LibraryScreen(nav: NavController) {
             )
             return@Column
         }
-        val vm = rememberAsync("library-$id-${key.hashCode()}") { Graph.api.ownedGames(id, key) }
+        val vm = rememberAsync("library-$id-${key.hashCode()}") { Graph.api.library(id, key) }
+        var owner by rememberSaveable { mutableStateOf(Owner.ALL) }
         var query by rememberSaveable { mutableStateOf("") }
         var sort by rememberSaveable { mutableStateOf(LibSort.HOURS) }
 
@@ -102,9 +109,15 @@ fun LibraryScreen(nav: NavController) {
             }
             is Load.Error -> ErrorView(s.message) { vm.load() }
             is Load.Ready -> {
-                val games = remember(s.data, query, sort) {
+                val lib = s.data
+                val games = remember(lib, query, sort, owner) {
                     val q = query.trim().lowercase()
-                    val filtered = if (q.isEmpty()) s.data else s.data.filter { it.name.lowercase().contains(q) }
+                    val byOwner = when (owner) {
+                        Owner.ALL -> lib.games
+                        Owner.MINE -> lib.games.filter { it.mine != false }
+                        Owner.FAMILY -> lib.games.filter { it.mine == false }
+                    }
+                    val filtered = if (q.isEmpty()) byOwner else byOwner.filter { it.name.lowercase().contains(q) }
                     when (sort) {
                         LibSort.HOURS -> filtered.sortedByDescending { it.minutes }
                         LibSort.RECENT -> filtered.sortedByDescending { it.lastPlayed }
@@ -121,15 +134,37 @@ fun LibraryScreen(nav: NavController) {
                         .navigationBarsPadding(),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "Игр: ${games.size}",
-                            color = p.textMuted,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Column {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Owner.entries.forEach { o ->
+                                    PillChip(o.title, owner == o) { owner = o }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val note = when {
+                                !lib.familyKnown && owner != Owner.ALL ->
+                                    "Чтобы отделить игры семьи, войди через кнопку «Войти через Steam» (выйди и войди заново в настройках)."
+                                lib.familyKnown && !lib.inFamily && owner == Owner.FAMILY -> "Ты не состоишь в семейной группе Steam."
+                                else -> null
+                            }
+                            if (note != null) {
+                                Text(note, color = p.accent, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            Text(
+                                "Игр: ${games.size}",
+                                color = p.textMuted,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                     itemsIndexed(games, key = { _, g -> g.appId }) { i, g ->
                         PortraitCard(g, i % 9, "lib", width = null, modifier = Modifier.animateItem()) {
-                            nav.navigate(Routes.game(g.appId, "lib", Img.portrait(g.appId)))
+                            if (g.mine != false && g.minutes > 0) {
+                                nav.navigate(Routes.achievements(g.appId))
+                            } else {
+                                nav.navigate(Routes.game(g.appId, "lib", g.portraitUrls.firstOrNull()))
+                            }
                         }
                     }
                 }

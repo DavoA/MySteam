@@ -24,6 +24,8 @@ data class Game(
     val originalPrice: String? = null,
     val priceCents: Int? = null,
     val isFree: Boolean = false,
+    /** Small extra line under the price, e.g. peak players. */
+    val badge: String? = null,
 ) {
     val heroImages: List<String> get() = listOf(Img.capsule(appId)) + images
 }
@@ -41,7 +43,12 @@ data class Featured(
     val comingSoon: List<Game>,
 )
 
-data class StoreData(val featured: Featured, val cheap: List<Game>)
+data class StoreData(
+    val featured: Featured,
+    val cheap: List<Game>,
+    val mostPlayed: List<Game> = emptyList(),
+    val wishSale: List<Game> = emptyList(),
+)
 
 data class DealsPage(val items: List<Game>, val raw: Int, val total: Int)
 
@@ -73,9 +80,25 @@ data class GameDetails(
     val reqRec: String?,
     val website: String?,
     val requiredAge: Int,
+    val dlc: List<Int> = emptyList(),
+    val achievementsTotal: Int = 0,
+    val achievementIcons: List<String> = emptyList(),
+    val movies: List<Movie> = emptyList(),
 )
 
+data class Movie(val name: String, val thumb: String, val url: String?)
+
+data class NewsItem(val title: String, val url: String, val date: Long, val text: String, val feed: String)
+
+data class ReviewsPage(val summary: ReviewsInfo?, val reviews: List<Review>, val cursor: String?)
+
+data class MyStats(val minutes: Int, val achieved: Int?, val total: Int?)
+
+/** Real image URLs for an app, taken from Steam's asset list (handles hashed file names). */
+data class Assets(val header: String?, val portrait: String?, val capsule: String?, val hero: String?)
+
 data class Review(
+    val id: String,
     val text: String,
     val positive: Boolean,
     val hours: Int,
@@ -110,7 +133,12 @@ data class OwnedGame(
     val minutes: Int,
     val minutes2w: Int,
     val lastPlayed: Long,
+    val portraitUrls: List<String> = listOf(Img.portrait(appId), Img.header(appId)),
+    /** true = bought by you, false = shared by your Steam Family, null = unknown. */
+    val mine: Boolean? = null,
 )
+
+data class Library(val games: List<OwnedGame>, val familyKnown: Boolean, val inFamily: Boolean)
 
 data class ProfileBundle(
     val profile: Profile,
@@ -143,3 +171,14 @@ val REGIONS = listOf(
 )
 
 fun regionOf(code: String): Region = REGIONS.firstOrNull { it.code == code } ?: REGIONS[0]
+
+data class Achievement(
+    val apiName: String,
+    val name: String,
+    val description: String,
+    val icon: String,
+    val iconGray: String,
+    val achieved: Boolean,
+    val unlockTime: Long,
+    val globalPercent: Float?,
+)

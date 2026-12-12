@@ -45,7 +45,9 @@ import androidx.navigation.navArgument
 import com.davoa.mysteam.ui.common.LocalNavAnimScope
 import com.davoa.mysteam.ui.common.LocalSharedScope
 import com.davoa.mysteam.ui.common.bounceClick
+import com.davoa.mysteam.ui.game.AchievementsScreen
 import com.davoa.mysteam.ui.game.GameScreen
+import com.davoa.mysteam.ui.game.PlayerScreen
 import com.davoa.mysteam.ui.game.ViewerScreen
 import com.davoa.mysteam.ui.profile.LibraryScreen
 import com.davoa.mysteam.ui.profile.LoginScreen
@@ -68,11 +70,17 @@ object Routes {
     const val LIBRARY = "library"
     const val GAME = "game/{appId}?tag={tag}&img={img}"
     const val VIEWER = "viewer/{appId}/{index}"
+    const val PLAYER = "player?url={url}&title={title}"
+    const val ACHIEVEMENTS = "achievements/{appId}"
 
     fun game(appId: Int, tag: String, img: String?) =
         "game/$appId?tag=${Uri.encode(tag)}&img=${Uri.encode(img.orEmpty())}"
 
     fun viewer(appId: Int, index: Int) = "viewer/$appId/$index"
+
+    fun player(url: String, title: String) = "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}"
+
+    fun achievements(appId: Int) = "achievements/$appId"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -204,6 +212,31 @@ fun AppRoot() {
                                 img = args?.getString("img").orEmpty(),
                             )
                         }
+                    }
+                    composable(
+                        Routes.PLAYER,
+                        arguments = listOf(
+                            navArgument("url") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("title") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                        ),
+                    ) { e ->
+                        PlayerScreen(
+                            nav = nav,
+                            url = e.arguments?.getString("url").orEmpty(),
+                            title = e.arguments?.getString("title").orEmpty(),
+                        )
+                    }
+                    composable(
+                        Routes.ACHIEVEMENTS,
+                        arguments = listOf(navArgument("appId") { type = NavType.IntType }),
+                    ) { e ->
+                        NavScope(this) { AchievementsScreen(nav, e.arguments?.getInt("appId") ?: 0) }
                     }
                     composable(
                         Routes.VIEWER,

@@ -2,6 +2,7 @@ package com.davoa.mysteam.data
 
 import android.content.Context
 import android.net.Uri
+import android.webkit.CookieManager
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +35,8 @@ class SteamApi(context: Context, private val prefs: Prefs) {
         .build()
 
     private val detailsCache = ConcurrentHashMap<String, GameDetails>()
+    private val assetsCache = ConcurrentHashMap<Int, Assets>()
+    @Volatile private var ownedCache: Map<Int, OwnedGame>? = null
 
     private val cc: String get() = prefs.region.value
     private val lang: String get() = prefs.language.value
@@ -201,20 +204,44 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             reqRec = d.optJSONObject("pc_requirements")?.optString("recommended")?.takeIf { it.isNotBlank() },
             website = d.optString("website").takeIf { it.isNotBlank() && it != "null" },
             requiredAge = d.optInt("required_age"),
+            dlc = d.optJSONArray("dlc")?.let { arr -> (0 until arr.length()).map { arr.optInt(it) }.filter { it != 0 } }.orEmpty(),
+            achievementsTotal = d.optJSONObject("achievements")?.optInt("total") ?: 0,
+            achievementIcons = d.optJSONObject("achievements")?.optJSONArray("highlighted").objects()
+                .map { it.optString("path") }.filter { it.isNotBlank() },
+            movies = d.optJSONArray("movies").objects().map { m ->
+                val mp4 = m.optJSONObject("mp4")?.optString("max")?.takeIf { it.isNotBlank() }
+                val webm = m.optJSONObject("webm")?.optString("max")?.takeIf { it.isNotBlank() }
+                val hls = m.optString("hls_h264").takeIf { it.isNotBlank() }
+                val dash = m.optString("dash_h264").takeIf { it.isNotBlank() }
+                    ?: m.optString("dash_av1").takeIf { it.isNotBlank() }
+                Movie(m.optString("name"), m.optString("thumbnail"), mp4 ?: hls ?: webm ?: dash)
+            }.filter { it.thumb.isNotBlank() },
         )
         detailsCache[key] = result
         return result
     }
 
-    suspend fun reviews(appId: Int): ReviewsInfo {
+    /**
+     * One page of reviews. [type] is all/positive/negative, [language] is all/russian,
+     * [cursor] is "*" for the first page. Falls back to the "recent" ordering if Steam refuses.
+     */
+    suspend fun reviewsPage(appId: Int, type: String, language: String, cursor: String, filter: String): ReviewsPage {
         val o = JSONObject(
-            get("$STORE/appreviews/$appId?json=1&language=all&purchase_type=all&num_per_page=12&filter=all"),
+            get(
+                "$STORE/appreviews/$appId?json=1&filter=$filter&language=$language&review_type=$type" +
+                    "&purchase_type=all&num_per_page=20&day_range=365&cursor=${Uri.encode(cursor)}",
+            ),
         )
+        if (o.optInt("success", 0) != 1) throw IOException("Steam не отдал отзывы")
         val s = o.optJSONObject("query_summary")
-        val pos = s?.optInt("total_positive") ?: 0
-        val neg = s?.optInt("total_negative") ?: 0
+        val summary = if (cursor == "*" && s != null && s.has("total_reviews")) {
+            val pos = s.optInt("total_positive")
+            val neg = s.optInt("total_negative")
+            ReviewsInfo(reviewWord(s.optString("review_score_desc")), pos, pos + neg, emptyList())
+        } else null
         val list = o.optJSONArray("reviews").objects().map { r ->
             Review(
+                id = r.optString("recommendationid"),
                 text = r.optString("review").trim(),
                 positive = r.optBoolean("voted_up"),
                 hours = (r.optJSONObject("author")?.optInt("playtime_forever") ?: 0) / 60,
@@ -222,7 +249,50 @@ class SteamApi(context: Context, private val prefs: Prefs) {
                 timestamp = r.optLong("timestamp_created"),
             )
         }.filter { it.text.isNotBlank() }
-        return ReviewsInfo(reviewWord(s?.optString("review_score_desc").orEmpty()), pos, pos + neg, list)
+        val next = o.optString("cursor").takeIf { it.isNotBlank() && it != cursor && list.isNotEmpty() }
+        return ReviewsPage(summary, list, next)
+    }
+
+    /** Overall rating (all languages) for the stats tile. */
+    suspend fun reviewSummary(appId: Int): ReviewsInfo {
+        val page = runCatching { reviewsPage(appId, "all", "all", "*", "all") }
+            .getOrElse { reviewsPage(appId, "all", "all", "*", "recent") }
+        return page.summary ?: ReviewsInfo("Нет отзывов", 0, 0, emptyList())
+    }
+
+    suspend fun news(appId: Int): List<NewsItem> {
+        val o = JSONObject(get("$API/ISteamNews/GetNewsForApp/v2/?appid=$appId&count=6&maxlength=400"))
+        return o.optJSONObject("appnews")?.optJSONArray("newsitems").objects().map {
+            NewsItem(
+                title = decode(it.optString("title")),
+                url = it.optString("url"),
+                date = it.optLong("date"),
+                text = htmlToText(it.optString("contents"))
+                    .replace(Regex("\\[/?[a-zA-Z0-9=*_ ]+\\]"), "")
+                    .replace(Regex("\\{STEAM_CLAN_IMAGE\\}\\S*"), "")
+                    .trim(),
+                feed = it.optString("feedlabel"),
+            )
+        }.filter { it.title.isNotBlank() }
+    }
+
+    /** Games with the most players right now, with their daily peak as a badge. */
+    suspend fun mostPlayed(): List<Game> {
+        val o = JSONObject(get("$API/ISteamChartsService/GetMostPlayedGames/v1/"))
+        val ranks = o.optJSONObject("response")?.optJSONArray("ranks").objects().take(20)
+        val ids = ranks.map { it.optInt("appid") }.filter { it != 0 }
+        val peaks = ranks.associate { it.optInt("appid") to it.optInt("peak_in_game") }
+        val items = storeItems(ids)
+        return ids.mapNotNull { id ->
+            items[id]?.copy(badge = peaks[id]?.takeIf { it > 0 }?.let { "пик онлайна ${groupNumber(it)}" })
+        }
+    }
+
+    /** DLC cards for a game page, in Steam's order. */
+    suspend fun dlcGames(ids: List<Int>): List<Game> {
+        if (ids.isEmpty()) return emptyList()
+        val items = storeItems(ids.take(40))
+        return ids.mapNotNull { items[it] }
     }
 
     suspend fun players(appId: Int): Int? {
@@ -240,8 +310,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             .filter { it != 0 }
     }
 
-    /** Names, images and prices for many apps in one call. */
-    private suspend fun storeItems(ids: List<Int>): Map<Int, Game> {
+    private suspend fun getItems(ids: List<Int>): List<JSONObject> {
         val input = JSONObject().apply {
             put("ids", JSONArray().apply { ids.forEach { put(JSONObject().put("appid", it)) } })
             put(
@@ -254,24 +323,53 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             )
         }
         val o = JSONObject(get("$API/IStoreBrowseService/GetItems/v1/?input_json=${Uri.encode(input.toString())}"))
+        val items = o.optJSONObject("response")?.optJSONArray("store_items").objects()
+        items.forEach { item ->
+            val id = item.optInt("appid", item.optInt("id"))
+            if (id != 0) parseAssets(item)?.let { assetsCache[id] = it }
+        }
+        return items
+    }
+
+    private fun parseAssets(item: JSONObject): Assets? {
+        val a = item.optJSONObject("assets") ?: return null
+        val format = a.optString("asset_url_format")
+        if (format.isBlank()) return null
+        fun url(key: String): String? = a.optString(key).takeIf { it.isNotBlank() }?.let {
+            "https://shared.akamai.steamstatic.com/store_item_assets/" + format.replace("\${FILENAME}", it)
+        }
+        return Assets(
+            header = url("header"),
+            portrait = url("library_capsule_2x") ?: url("library_capsule"),
+            capsule = url("main_capsule"),
+            hero = url("library_hero"),
+        )
+    }
+
+    /** Real image URLs for many apps (cached). */
+    suspend fun assets(ids: List<Int>): Map<Int, Assets> = coroutineScope {
+        val missing = ids.filter { !assetsCache.containsKey(it) }.distinct()
+        missing.chunked(100)
+            .map { chunk -> async { runCatching { getItems(chunk) } } }
+            .awaitAll()
+        ids.mapNotNull { id -> assetsCache[id]?.let { id to it } }.toMap()
+    }
+
+    /** Names, images and prices for many apps in one call. */
+    private suspend fun storeItems(ids: List<Int>): Map<Int, Game> {
         val out = HashMap<Int, Game>()
-        for (item in o.optJSONObject("response")?.optJSONArray("store_items").objects()) {
+        for (item in getItems(ids)) {
             val id = item.optInt("appid", item.optInt("id"))
             val name = item.optString("name")
             if (id == 0 || name.isBlank()) continue
-            val assets = item.optJSONObject("assets")
-            val format = assets?.optString("asset_url_format").orEmpty()
-            val header = assets?.optString("header").orEmpty()
-            val assetHeader = if (format.isNotBlank() && header.isNotBlank()) {
-                "https://shared.akamai.steamstatic.com/store_item_assets/" + format.replace("\${FILENAME}", header)
-            } else null
+            val assets = assetsCache[id]
             val bpo = item.optJSONObject("best_purchase_option")
             val discount = bpo?.optInt("discount_pct") ?: 0
             val cents = bpo?.optString("final_price_in_cents")?.toIntOrNull()
             out[id] = Game(
                 appId = id,
                 name = name,
-                images = listOfNotNull(assetHeader) + Img.defaults(id),
+                images = listOfNotNull(assets?.header, assets?.capsule) + Img.defaults(id),
                 discount = discount,
                 finalPrice = bpo?.optString("formatted_final_price")?.takeIf { it.isNotBlank() },
                 originalPrice = if (discount > 0) bpo?.optString("formatted_original_price")?.takeIf { it.isNotBlank() } else null,
@@ -372,12 +470,155 @@ class SteamApi(context: Context, private val prefs: Prefs) {
                     "&include_appinfo=1&include_played_free_games=1&format=json",
             ),
         )
-        return o.optJSONObject("response")?.optJSONArray("games").objects().map { it.toOwned() }
+        val games = withPortraits(o.optJSONObject("response")?.optJSONArray("games").objects().map { it.toOwned() })
+        ownedCache = games.associateBy { it.appId }
+        return games
     }
+
+    private suspend fun withPortraits(games: List<OwnedGame>): List<OwnedGame> {
+        val assets = runCatching { assets(games.map { it.appId }) }.getOrDefault(emptyMap())
+        return games.map { g ->
+            val a = assets[g.appId]
+            g.copy(portraitUrls = listOfNotNull(a?.portrait, Img.portrait(g.appId), a?.header, Img.header(g.appId)).distinct())
+        }
+    }
+
+    /** Your playtime and achievement progress in a game, if you own it. */
+    suspend fun myStats(steamId: String, key: String, appId: Int): MyStats? = coroutineScope {
+        if (key.isBlank()) return@coroutineScope null
+        val owned = ownedCache ?: runCatching { ownedGames(steamId, key) }.getOrNull()?.associateBy { it.appId }
+        val game = owned?.get(appId) ?: return@coroutineScope null
+        val ach = runCatching {
+            val o = JSONObject(get("$API/ISteamUserStats/GetPlayerAchievements/v1/?appid=$appId&key=$key&steamid=$steamId"))
+            val list = o.optJSONObject("playerstats")?.optJSONArray("achievements").objects()
+            if (list.isEmpty()) null else list.count { it.optInt("achieved") == 1 } to list.size
+        }.getOrNull()
+        MyStats(game.minutes, ach?.first, ach?.second)
+    }
+
+    /** Full achievement list for a game with your progress and how rare each one is. */
+    suspend fun achievements(steamId: String, key: String, appId: Int): List<Achievement> = coroutineScope {
+        val language = if (lang == "russian") "russian" else "english"
+        val schema = async {
+            val o = JSONObject(get("$API/ISteamUserStats/GetSchemaForGame/v2/?key=$key&appid=$appId&l=$language"))
+            o.optJSONObject("game")?.optJSONObject("availableGameStats")?.optJSONArray("achievements").objects()
+        }
+        val mine = async {
+            runCatching {
+                val o = JSONObject(get("$API/ISteamUserStats/GetPlayerAchievements/v1/?appid=$appId&key=$key&steamid=$steamId"))
+                o.optJSONObject("playerstats")?.optJSONArray("achievements").objects()
+                    .associate { it.optString("apiname") to (it.optInt("achieved") == 1 to it.optLong("unlocktime")) }
+            }.getOrDefault(emptyMap())
+        }
+        val global = async {
+            runCatching {
+                val o = JSONObject(get("$API/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=$appId"))
+                o.optJSONObject("achievementpercentages")?.optJSONArray("achievements").objects()
+                    .associate { it.optString("name") to it.optString("percent").toFloatOrNull() }
+            }.getOrDefault(emptyMap())
+        }
+        val my = mine.await()
+        val pct = global.await()
+        schema.await().map { a ->
+            val api = a.optString("name")
+            val state = my[api]
+            Achievement(
+                apiName = api,
+                name = a.optString("displayName").ifBlank { api },
+                description = a.optString("description"),
+                icon = a.optString("icon"),
+                iconGray = a.optString("icongray"),
+                achieved = state?.first == true,
+                unlockTime = state?.second ?: 0L,
+                globalPercent = pct[api],
+            )
+        }
+    }
+
+    /**
+     * Web token of the account signed in through the Steam login page in the app.
+     * Needed for Steam Family data, which the Web API key can't see.
+     */
+    private suspend fun webToken(): String? {
+        val manager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return null
+        val storeCookies = manager.getCookie("https://store.steampowered.com").orEmpty()
+        if (storeCookies.contains("steamLoginSecure")) {
+            val token = runCatching {
+                withContext(Dispatchers.IO) {
+                    val request = Request.Builder()
+                        .url("$STORE/pointssummary/ajaxgetasyncconfig")
+                        .header("User-Agent", USER_AGENT)
+                        .header("Cookie", storeCookies)
+                        .build()
+                    client.newCall(request).execute().use { r ->
+                        JSONObject(r.body?.string().orEmpty()).optJSONObject("data")?.optString("webapi_token")
+                    }
+                }
+            }.getOrNull()
+            if (!token.isNullOrBlank()) return token
+        }
+        // Fallback: the JWT inside the community login cookie
+        val community = manager.getCookie("https://steamcommunity.com").orEmpty()
+        val secure = community.split(";").map { it.trim() }.firstOrNull { it.startsWith("steamLoginSecure=") }
+            ?.substringAfter("=") ?: return null
+        val decoded = Uri.decode(secure)
+        return decoded.substringAfter("||", "").takeIf { it.isNotBlank() }
+    }
+
+    /** appid -> owners' SteamIDs in your Steam Family, or null if it can't be read. */
+    private suspend fun familyOwners(steamId: String): Pair<Boolean, Map<Int, Pair<List<String>, JSONObject>>>? {
+        val token = webToken() ?: return null
+        val g = JSONObject(get("$API/IFamilyGroupsService/GetFamilyGroupForUser/v1/?access_token=$token&steamid=$steamId"))
+        val groupId = g.optJSONObject("response")?.optString("family_groupid").orEmpty()
+        if (groupId.isBlank() || groupId == "0") return false to emptyMap()
+        val a = JSONObject(
+            get(
+                "$API/IFamilyGroupsService/GetSharedLibraryApps/v1/?access_token=$token&family_groupid=$groupId" +
+                    "&include_own=true&include_excluded=false&include_free=true&include_non_games=false" +
+                    "&steamid=$steamId&language=$lang",
+            ),
+        )
+        val map = HashMap<Int, Pair<List<String>, JSONObject>>()
+        for (app in a.optJSONObject("response")?.optJSONArray("apps").objects()) {
+            val id = app.optInt("appid")
+            if (id == 0) continue
+            map[id] = app.optJSONArray("owner_steamids").strings() to app
+        }
+        return true to map
+    }
+
+    /** Library with each game marked as yours or shared by your family. */
+    suspend fun library(steamId: String, key: String): Library = coroutineScope {
+        val ownedJob = async { ownedGames(steamId, key) }
+        val familyJob = async { runCatching { familyOwners(steamId) }.getOrNull() }
+        val owned = ownedJob.await()
+        val family = familyJob.await() ?: return@coroutineScope Library(owned, familyKnown = false, inFamily = false)
+        val (inFamily, owners) = family
+        if (!inFamily) return@coroutineScope Library(owned.map { it.copy(mine = true) }, familyKnown = true, inFamily = false)
+        val marked = owned.map { g ->
+            val o = owners[g.appId]?.first
+            g.copy(mine = o == null || o.isEmpty() || steamId in o)
+        }
+        val ownedIds = marked.map { it.appId }.toHashSet()
+        val sharedOnly = owners.filter { (id, v) -> id !in ownedIds && steamId !in v.first }.map { (id, v) ->
+            OwnedGame(
+                appId = id,
+                name = v.second.optString("name"),
+                minutes = 0,
+                minutes2w = 0,
+                lastPlayed = v.second.optLong("rt_last_played"),
+                mine = false,
+            )
+        }.filter { it.name.isNotBlank() }
+        Library(marked + withPortraits(sharedOnly), familyKnown = true, inFamily = true)
+    }
+
+    /** Cached owned games, so other screens can show hours without another request. */
+    fun ownedGame(appId: Int): OwnedGame? = ownedCache?.get(appId)
 
     suspend fun recentGames(steamId: String, key: String): List<OwnedGame> {
         val o = JSONObject(get("$API/IPlayerService/GetRecentlyPlayedGames/v1/?key=$key&steamid=$steamId&count=12"))
-        return o.optJSONObject("response")?.optJSONArray("games").objects().map { it.toOwned() }
+        return withPortraits(o.optJSONObject("response")?.optJSONArray("games").objects().map { it.toOwned() })
     }
 
     suspend fun level(steamId: String, key: String): Int? {
@@ -389,7 +630,7 @@ class SteamApi(context: Context, private val prefs: Prefs) {
         val profile = async { profile(steamId) }
         if (key.isBlank()) return@coroutineScope ProfileBundle(profile.await(), null, null, null, null)
         val level = async { runCatching { level(steamId, key) } }
-        val owned = async { runCatching { ownedGames(steamId, key) } }
+        val owned = async { runCatching { library(steamId, key).games.filter { it.mine != false } } }
         val recent = async { runCatching { recentGames(steamId, key) } }
         val ownedResult = owned.await()
         val keyError = ownedResult.exceptionOrNull()?.let {
@@ -427,6 +668,8 @@ class SteamApi(context: Context, private val prefs: Prefs) {
             runCatching { nf.currency = Currency.getInstance(currency) }
             return nf.format(cents / 100.0)
         }
+
+        fun groupNumber(n: Int): String = String.format(Locale.US, "%,d", n).replace(",", " ")
 
         fun decode(s: String): String =
             if (s.contains('&')) HtmlCompat.fromHtml(s, HtmlCompat.FROM_HTML_MODE_LEGACY).toString() else s

@@ -195,11 +195,21 @@ private fun ProfileContent(b: ProfileBundle, nav: NavController, hasKey: Boolean
                     ) {
                         itemsIndexed(recent, key = { _, g -> g.appId }) { i, g ->
                             PortraitCard(g, i, "recent", width = 120) {
-                                nav.navigate(Routes.game(g.appId, "recent", Img.portrait(g.appId)))
+                                nav.navigate(Routes.game(g.appId, "recent", g.portraitUrls.firstOrNull()))
                             }
                         }
                     }
                 }
+            }
+        }
+
+        val top = b.owned.orEmpty().filter { it.minutes > 0 }.sortedByDescending { it.minutes }.take(8)
+        if (top.isNotEmpty()) {
+            item {
+                SectionHeader("Мои игры", action = "Все") { nav.navigate(Routes.LIBRARY) }
+            }
+            itemsIndexed(top, key = { _, g -> "top-" + g.appId }) { i, g ->
+                GameProgressRow(g, profile.steamId, i) { nav.navigate(Routes.achievements(g.appId)) }
             }
         }
 
@@ -349,10 +359,11 @@ fun PortraitCard(game: OwnedGame, index: Int, tag: String, width: Int?, modifier
             .clip(RoundedCornerShape(p.radius + 2.dp)),
     ) {
         GameImage(
-            listOf(Img.portrait(game.appId), Img.header(game.appId), Img.headerOld(game.appId)),
+            game.portraitUrls,
             Modifier
                 .fillMaxSize()
                 .sharedImage("img-$tag-${game.appId}"),
+            title = game.name,
         )
         Box(
             Modifier
@@ -375,7 +386,11 @@ fun PortraitCard(game: OwnedGame, index: Int, tag: String, width: Int?, modifier
             )
             val minutes = if (game.minutes2w > 0 && tag == "recent") game.minutes2w else game.minutes
             Text(
-                if (minutes < 60) "$minutes мин." else "${formatNumber(minutes / 60)} ч.",
+                when {
+                    game.mine == false && minutes == 0 -> "От семьи"
+                    minutes < 60 -> "$minutes мин."
+                    else -> "${formatNumber(minutes / 60)} ч."
+                },
                 color = Color.White.copy(alpha = 0.75f),
                 fontSize = 11.sp,
             )
@@ -529,6 +544,74 @@ private fun ProfileSkeleton() {
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(3) { SkeletonBox(Modifier.weight(1f).height(70.dp)) }
+        }
+    }
+}
+
+/** One of your games: hours played plus achievement progress (loaded lazily). */
+@Composable
+private fun GameProgressRow(g: OwnedGame, steamId: String, index: Int, onClick: () -> Unit) {
+    val p = palette
+    val key by Graph.prefs.apiKey.collectAsState()
+    val vm = rememberAsync("prog-${g.appId}-$steamId-${key.hashCode()}") { Graph.api.myStats(steamId, key, g.appId) }
+    val stats = (vm.state as? Load.Ready)?.data
+    val achieved = stats?.achieved
+    val total = stats?.total
+    val fraction = if (achieved != null && total != null && total > 0) achieved / total.toFloat() else 0f
+    val bar by androidx.compose.animation.core.animateFloatAsState(fraction, tween(900), label = "prog")
+    val shape = RoundedCornerShape(p.radius + 4.dp)
+    Row(
+        Modifier
+            .enterAnim(index)
+            .bounceClick(onClick)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.surface)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GameImage(
+            listOf(Img.header(g.appId), Img.headerOld(g.appId)) + g.portraitUrls,
+            Modifier
+                .width(110.dp)
+                .aspectRatio(460f / 215f)
+                .clip(RoundedCornerShape(p.radius)),
+            title = g.name,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(g.name, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (g.minutes < 60) "${g.minutes} мин. в игре" else "${formatNumber(g.minutes / 60)} ч. в игре",
+                color = p.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            if (achieved != null && total != null && total > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceHi),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(bar)
+                                .clip(CircleShape)
+                                .background(Brush.horizontalGradient(listOf(p.primary, p.accent))),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("$achieved/$total", color = p.textMuted, fontSize = 11.sp)
+                }
+            } else if (vm.state is Load.Ready) {
+                Text("Без достижений", color = p.textMuted, fontSize = 11.sp)
+            }
         }
     }
 }

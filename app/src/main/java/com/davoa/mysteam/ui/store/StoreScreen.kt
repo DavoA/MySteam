@@ -62,7 +62,14 @@ fun StoreScreen(nav: NavController) {
                 runCatching { Graph.api.deals(region.steps[1], 0, "Reviews_DESC").items.take(20) }
                     .getOrDefault(emptyList())
             }
-            StoreData(featured.await(), cheap.await())
+            val popular = async { runCatching { Graph.api.mostPlayed() }.getOrDefault(emptyList()) }
+            val wish = async {
+                val id = Graph.prefs.steamId.value
+                if (id == null) emptyList()
+                else runCatching { Graph.api.wishlistGames(id).filter { it.discount > 0 }.sortedByDescending { it.discount } }
+                    .getOrDefault(emptyList())
+            }
+            StoreData(featured.await(), cheap.await(), popular.await(), wish.await())
         }
     }
     val open: (Game, String, String?) -> Unit = { g, tag, img -> nav.navigate(Routes.game(g.appId, tag, img)) }
@@ -92,6 +99,9 @@ private fun StoreContent(data: StoreData, region: Region, nav: NavController, op
         if (hero.isNotEmpty()) {
             item { HeroPager(hero) { g -> open(g, "hero", g.heroImages.first()) } }
         }
+        if (data.wishSale.isNotEmpty()) {
+            item { GameRow("Скидки из твоего вишлиста", data.wishSale, "wishsale", open = open) }
+        }
         if (data.cheap.isNotEmpty()) {
             item {
                 GameRow(
@@ -104,6 +114,7 @@ private fun StoreContent(data: StoreData, region: Region, nav: NavController, op
                 )
             }
         }
+        item { GameRow("Популярное сейчас", data.mostPlayed, "popular", open = open) }
         item { GameRow("Спецпредложения", f.specials, "spec", open = open) }
         item { GameRow("Лидеры продаж", f.topSellers, "top", open = open) }
         item { GameRow("Новинки", f.newReleases, "new", open = open) }

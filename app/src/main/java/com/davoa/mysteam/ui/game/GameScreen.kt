@@ -20,18 +20,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,29 +56,122 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.davoa.mysteam.Graph
+import com.davoa.mysteam.data.Game
 import com.davoa.mysteam.data.GameDetails
 import com.davoa.mysteam.data.Img
 import com.davoa.mysteam.data.Load
+import com.davoa.mysteam.data.MyStats
+import com.davoa.mysteam.data.NewsItem
 import com.davoa.mysteam.data.Review
 import com.davoa.mysteam.data.ReviewsInfo
 import com.davoa.mysteam.data.SteamApi
 import com.davoa.mysteam.ui.common.*
 import com.davoa.mysteam.ui.nav.Routes
 import com.davoa.mysteam.ui.theme.palette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Paged reviews with filters; errors are kept visible instead of silently showing nothing. */
+class ReviewsVM(private val appId: Int) : ViewModel() {
+    var type by mutableStateOf("all")
+        private set
+    var language by mutableStateOf(if (Graph.prefs.language.value == "russian") "russian" else "all")
+        private set
+    val items = mutableStateListOf<Review>()
+    var loading by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var end by mutableStateOf(false)
+        private set
+
+    private var cursor = "*"
+    private var filter = "all"
+    private var generation = 0
+
+    init {
+        reload()
+    }
+
+    fun change(newType: String = type, newLanguage: String = language) {
+        type = newType
+        language = newLanguage
+        reload()
+    }
+
+    private fun reload() {
+        generation++
+        items.clear()
+        cursor = "*"
+        filter = "all"
+        end = false
+        error = null
+        loading = false
+        loadMore()
+    }
+
+    fun loadMore() {
+        if (loading || end) return
+        loading = true
+        error = null
+        val gen = generation
+        val c = cursor
+        viewModelScope.launch {
+            try {
+                val page = try {
+                    Graph.api.reviewsPage(appId, type, language, c, filter)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (c == "*" && filter == "all") {
+                        filter = "recent"
+                        Graph.api.reviewsPage(appId, type, language, c, filter)
+                    } else {
+                        throw e
+                    }
+                }
+                if (gen != generation) return@launch
+                val seen = items.map { it.id }.toHashSet()
+                items.addAll(page.reviews.filter { seen.add(it.id) })
+                val next = page.cursor
+                if (next == null) end = true else cursor = next
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == generation) error = friendly(e)
+            } finally {
+                if (gen == generation) loading = false
+            }
+        }
+    }
+}
 
 @Composable
 fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
     val p = palette
     val cc by Graph.prefs.region.collectAsState()
     val lang by Graph.prefs.language.collectAsState()
+    val steamId by Graph.prefs.steamId.collectAsState()
+    val key by Graph.prefs.apiKey.collectAsState()
     val detailsVm = rememberAsync("game-$appId-$cc-$lang") { Graph.api.details(appId) }
-    val reviewsVm = rememberAsync("reviews-$appId") { Graph.api.reviews(appId) }
+    val summaryVm = rememberAsync("revsum-$appId") { Graph.api.reviewSummary(appId) }
     val playersVm = rememberAsync("players-$appId") { Graph.api.players(appId) }
+    val newsVm = rememberAsync("news-$appId") { Graph.api.news(appId) }
+    val dlcVm = rememberAsync("dlc-$appId-$cc-$lang") { Graph.api.dlcGames(Graph.api.details(appId).dlc) }
+    val id = steamId
+    val myVm = rememberAsync("my-$appId-$id-${key.hashCode()}") {
+        if (id == null) null else Graph.api.myStats(id, key, appId)
+    }
+    val reviewsVm: ReviewsVM = viewModel(key = "reviews-$appId") { ReviewsVM(appId) }
     val details = (detailsVm.state as? Load.Ready)?.data
     val listState = rememberLazyListState()
     val uri = LocalUriHandler.current
@@ -119,6 +217,7 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
                         Modifier
                             .fillMaxSize()
                             .sharedImage("img-$tag-$appId"),
+                        title = details?.name,
                     )
                     Box(
                         Modifier
@@ -139,9 +238,17 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
                 is Load.Error -> item { ErrorView(s.message) { detailsVm.load() } }
                 is Load.Ready -> detailsContent(
                     d = s.data,
-                    reviews = reviewsVm.state,
+                    summary = summaryVm.state,
                     players = playersVm.state,
+                    my = (myVm.state as? Load.Ready)?.data,
+                    dlc = (dlcVm.state as? Load.Ready)?.data.orEmpty(),
+                    news = (newsVm.state as? Load.Ready)?.data.orEmpty(),
+                    reviews = reviewsVm,
                     onShot = { i -> nav.navigate(Routes.viewer(appId, i)) },
+                    onMovie = { url, title -> nav.navigate(Routes.player(url, title)) },
+                    onGame = { g -> nav.navigate(Routes.game(g.appId, "dlc", g.images.firstOrNull())) },
+                    onAchievements = { nav.navigate(Routes.achievements(appId)) },
+                    onLink = { url -> runCatching { uri.openUri(url) } },
                 )
             }
         }
@@ -192,36 +299,49 @@ fun GameScreen(nav: NavController, appId: Int, tag: String, img: String) {
 
 private fun LazyListScope.detailsContent(
     d: GameDetails,
-    reviews: Load<ReviewsInfo>,
+    summary: Load<ReviewsInfo>,
     players: Load<Int?>,
+    my: MyStats?,
+    dlc: List<Game>,
+    news: List<NewsItem>,
+    reviews: ReviewsVM,
     onShot: (Int) -> Unit,
+    onMovie: (String, String) -> Unit,
+    onGame: (Game) -> Unit,
+    onAchievements: () -> Unit,
+    onLink: (String) -> Unit,
 ) {
     item(key = "title") { TitleBlock(d) }
-    item(key = "stats") { StatsRow(d, reviews, players) }
-    if (d.screenshots.isNotEmpty()) {
-        item(key = "shots") {
+    item(key = "stats") { StatsRow(d, summary, players) }
+    if (my != null) {
+        item(key = "my") { MyProgressCard(my, d.achievementsTotal, onAchievements) }
+    }
+    if (d.movies.isNotEmpty() || d.screenshots.isNotEmpty()) {
+        item(key = "media") { MediaRow(d, onShot, onMovie) }
+    }
+    item(key = "about") { AboutBlock(d) }
+    if (d.achievementsTotal > 0) {
+        item(key = "ach") { AchievementsPreview(d, onAchievements, canOpen = my != null) }
+    }
+    if (dlc.isNotEmpty()) {
+        item(key = "dlc") {
             Column {
-                SectionHeader("Скриншоты")
+                SectionHeader("Дополнения · ${dlc.size}")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    itemsIndexed(d.screenshots) { i, shot ->
-                        GameImage(
-                            listOf(shot.thumb, shot.full),
-                            Modifier
-                                .enterAnim(i)
-                                .bounceClick { onShot(i) }
-                                .width(260.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(palette.radius)),
-                        )
+                    itemsIndexed(dlc, key = { _, g -> g.appId }) { i, g ->
+                        GameCapsule(g, "dlc", i, width = 200.dp) { onGame(g) }
                     }
                 }
             }
         }
     }
-    item(key = "about") { AboutBlock(d) }
+    if (news.isNotEmpty()) {
+        item(key = "newsHeader") { SectionHeader("Новости") }
+        items(news.take(4), key = { "news-" + it.url + it.date }) { n -> NewsCard(n) { onLink(n.url) } }
+    }
     item(key = "info") { InfoCard(d) }
     if (d.reqMin != null || d.reqRec != null) {
         item(key = "req") {
@@ -239,9 +359,267 @@ private fun LazyListScope.detailsContent(
             }
         }
     }
-    item(key = "reviewsHeader") { ReviewsHeader(reviews) }
-    if (reviews is Load.Ready) {
-        itemsIndexed(reviews.data.reviews.take(8), key = { i, _ -> "review-$i" }) { i, r -> ReviewCard(r, i) }
+    item(key = "reviewsHeader") { ReviewsControls(summary, reviews) }
+    itemsIndexed(reviews.items, key = { _, r -> "review-" + r.id }) { i, r -> ReviewCard(r, i % 8) }
+    item(key = "reviewsFooter") { ReviewsFooter(reviews) }
+}
+
+@Composable
+private fun MediaRow(d: GameDetails, onShot: (Int) -> Unit, onMovie: (String, String) -> Unit) {
+    val p = palette
+    Column {
+        SectionHeader(if (d.movies.isNotEmpty()) "Трейлеры и скриншоты" else "Скриншоты")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(d.movies.filter { it.url != null }) { i, m ->
+                Box(
+                    Modifier
+                        .enterAnim(i)
+                        .bounceClick { onMovie(m.url.orEmpty(), m.name) }
+                        .width(280.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(p.radius)),
+                ) {
+                    GameImage(listOf(m.thumb), Modifier.fillMaxSize())
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(p.primary.copy(alpha = 0.9f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = p.onPrimary, modifier = Modifier.size(34.dp))
+                    }
+                    Text(
+                        m.name,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp),
+                    )
+                }
+            }
+            itemsIndexed(d.screenshots) { i, shot ->
+                GameImage(
+                    listOf(shot.thumb, shot.full),
+                    Modifier
+                        .enterAnim(i)
+                        .bounceClick { onShot(i) }
+                        .width(260.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(p.radius)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyProgressCard(my: MyStats, totalFromStore: Int, onAchievements: () -> Unit) {
+    val p = palette
+    val total = my.total ?: totalFromStore
+    val achieved = my.achieved
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(achieved, total) {
+        if (achieved != null && total > 0) progress.animateTo(achieved / total.toFloat(), tween(1200, easing = FastOutSlowInEasing))
+    }
+    val shape = RoundedCornerShape(p.radius + 6.dp)
+    Column(
+        Modifier
+            .enterAnim(2)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(p.primary.copy(alpha = 0.2f), p.accent.copy(alpha = 0.12f))))
+            .border(1.dp, p.primary.copy(alpha = 0.45f), shape)
+            .clickable(enabled = achieved != null, onClick = onAchievements)
+            .padding(16.dp),
+    ) {
+        Text("Твой прогресс", color = p.text, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Schedule, null, tint = p.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(hoursText(my.minutes), color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("  в игре", color = p.textMuted, fontSize = 14.sp)
+        }
+        if (achieved != null && total > 0) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.EmojiEvents, null, tint = p.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("$achieved из $total достижений", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text("${(achieved * 100 / total)}%", color = p.accent, fontWeight = FontWeight.Black)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .background(p.surfaceHi),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.value)
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(listOf(p.primary, p.accent))),
+                )
+            }
+            Text(
+                "Открыть все достижения →",
+                color = p.primary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+fun hoursText(minutes: Int): String =
+    if (minutes < 60) "$minutes мин." else "${formatNumber(minutes / 60)} ч."
+
+@Composable
+private fun AchievementsPreview(d: GameDetails, onOpen: () -> Unit, canOpen: Boolean) {
+    val p = palette
+    Column {
+        SectionHeader(
+            "Достижения · ${d.achievementsTotal}",
+            action = if (canOpen) "Мои" else null,
+            onAction = onOpen,
+        )
+        if (d.achievementIcons.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(d.achievementIcons) { i, icon ->
+                    AsyncImage(
+                        model = icon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .enterAnim(i)
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(p.radius))
+                            .background(p.surfaceHi),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val newsDate = SimpleDateFormat("d MMMM yyyy", Locale("ru"))
+
+@Composable
+private fun NewsCard(n: NewsItem, onClick: () -> Unit) {
+    val p = palette
+    Column(
+        Modifier
+            .bounceClick(onClick)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(p.radius + 4.dp))
+            .background(p.surface)
+            .padding(14.dp),
+    ) {
+        Text(
+            listOf(newsDate.format(Date(n.date * 1000)), n.feed).filter { it.isNotBlank() }.joinToString("  •  "),
+            color = p.primary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(n.title, color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (n.text.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(n.text, color = p.textMuted, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ReviewsControls(summary: Load<ReviewsInfo>, vm: ReviewsVM) {
+    val p = palette
+    Column {
+        SectionHeader("Отзывы игроков")
+        val r = (summary as? Load.Ready)?.data
+        if (r != null && r.total > 0) {
+            val bar = remember { Animatable(0f) }
+            LaunchedEffect(r.percent) { bar.animateTo(r.percent / 100f, tween(1200, easing = FastOutSlowInEasing)) }
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(r.description, color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("${formatNumber(r.total)} отзывов", color = p.textMuted, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(p.negative.copy(alpha = 0.7f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(bar.value)
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(p.positive, p.primary))),
+                    )
+                }
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { PillChip("Все", vm.type == "all") { vm.change(newType = "all") } }
+            item { PillChip("Положительные", vm.type == "positive", Icons.Rounded.ThumbUp) { vm.change(newType = "positive") } }
+            item { PillChip("Отрицательные", vm.type == "negative", Icons.Rounded.ThumbDown) { vm.change(newType = "negative") } }
+            item {
+                PillChip(
+                    if (vm.language == "russian") "На русском" else "Все языки",
+                    selected = false,
+                ) { vm.change(newLanguage = if (vm.language == "russian") "all" else "russian") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewsFooter(vm: ReviewsVM) {
+    val p = palette
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val err = vm.error
+        when {
+            vm.loading -> CircularProgressIndicator(color = p.primary)
+            err != null -> ErrorView(err) { vm.loadMore() }
+            vm.items.isEmpty() && vm.end -> Text(
+                if (vm.language == "russian") "Отзывов на русском нет — переключи на «Все языки»" else "Отзывов нет",
+                color = p.textMuted,
+            )
+            !vm.end -> PillChip("Показать ещё", selected = false) { vm.loadMore() }
+        }
     }
 }
 
@@ -431,44 +809,6 @@ private fun ExpandCard(title: String, content: @Composable ColumnScope.() -> Uni
         if (open) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
         }
-    }
-}
-
-@Composable
-private fun ReviewsHeader(reviews: Load<ReviewsInfo>) {
-    val p = palette
-    Column {
-        SectionHeader("Отзывы игроков")
-        val r = (reviews as? Load.Ready)?.data ?: return@Column
-        if (r.total == 0) {
-            Text("Отзывов пока нет", color = p.textMuted, modifier = Modifier.padding(horizontal = 20.dp))
-            return@Column
-        }
-        val bar = remember { Animatable(0f) }
-        LaunchedEffect(r.percent) { bar.animateTo(r.percent / 100f, tween(1200, easing = FastOutSlowInEasing)) }
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(r.description, color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${formatNumber(r.total)} отзывов", color = p.textMuted, fontSize = 13.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape)
-                    .background(p.negative.copy(alpha = 0.7f)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(bar.value)
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(p.positive, p.primary))),
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
