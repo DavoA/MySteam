@@ -14,6 +14,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Pool(val title: String) {
+    CUSTOM("Мой список"),
     UNPLAYED("Не запускал"),
     LITTLE("Почти не играл"),
     ANY("Любая"),
@@ -76,9 +89,12 @@ fun PickGameScreen(nav: NavController) {
 private fun Picker(games: List<OwnedGame>, nav: NavController) {
     val p = palette
     val scope = rememberCoroutineScope()
-    var pool by remember { mutableStateOf(Pool.UNPLAYED) }
-    val candidates = remember(games, pool) {
+    val pickList by Graph.prefs.pickList.collectAsState()
+    var pool by remember { mutableStateOf(if (pickList.isNotEmpty()) Pool.CUSTOM else Pool.UNPLAYED) }
+    var editing by remember { mutableStateOf(false) }
+    val candidates = remember(games, pool, pickList) {
         when (pool) {
+            Pool.CUSTOM -> games.filter { it.appId in pickList }
             Pool.UNPLAYED -> games.filter { it.minutes == 0 }
             Pool.LITTLE -> games.filter { it.minutes in 1..120 }
             Pool.ANY -> games
@@ -113,17 +129,36 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pool.entries.forEach { option ->
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Pool.entries) { option ->
                 PillChip(option.title, pool == option) {
                     pool = option
                     current = null
                     done = false
+                    if (option == Pool.CUSTOM && pickList.isEmpty()) editing = true
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("Игр в выборке: ${candidates.size}", color = p.textMuted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Игр в выборке: ${candidates.size}", color = p.textMuted, fontSize = 12.sp)
+            if (pool == Pool.CUSTOM) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Изменить список",
+                    color = p.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { editing = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (editing) {
+            PickListSheet(games, pickList, onDone = { editing = false })
+        }
         Spacer(Modifier.height(16.dp))
 
         Box(
@@ -146,7 +181,11 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
                     Icon(Icons.Rounded.Casino, null, tint = p.primary, modifier = Modifier.size(64.dp))
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        if (candidates.isEmpty()) "В этой выборке нет игр" else "Нажми «Крутить» — выберу игру за тебя",
+                        when {
+                            pool == Pool.CUSTOM && candidates.isEmpty() -> "Добавь игры в свой список — нажми «Изменить список»"
+                            candidates.isEmpty() -> "В этой выборке нет игр"
+                            else -> "Нажми «Крутить» — выберу игру за тебя"
+                        },
                         color = p.textMuted,
                         textAlign = TextAlign.Center,
                     )
@@ -198,6 +237,110 @@ private fun Picker(games: List<OwnedGame>, nav: NavController) {
                         .background(p.surfaceHi)
                         .padding(horizontal = 22.dp, vertical = 14.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Pick which of your games can come up in the roulette. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickListSheet(games: List<OwnedGame>, selected: Set<Int>, onDone: () -> Unit) {
+    val p = palette
+    var query by remember { mutableStateOf("") }
+    var chosen by remember { mutableStateOf(selected) }
+    val shown = remember(games, query) {
+        val q = query.trim().lowercase()
+        games.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+            .sortedWith(compareByDescending<OwnedGame> { it.appId in selected }.thenBy { it.name.lowercase() })
+    }
+    fun save() {
+        Graph.prefs.setPickList(chosen)
+        onDone()
+    }
+    ModalBottomSheet(
+        onDismissRequest = { save() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = p.surface,
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+            Row(
+                Modifier.padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Мой список", color = p.text, style = MaterialTheme.typography.titleLarge)
+                    Text("Выбрано: ${chosen.size}", color = p.textMuted, fontSize = 13.sp)
+                }
+                PillChip("Готово", selected = true) { save() }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(p.radius + 8.dp))
+                    .background(p.bg)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = p.primary)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Найти игру", color = p.textMuted)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text),
+                        cursorBrush = SolidColor(p.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PillChip("Отметить найденные", false) { chosen = chosen + shown.map { it.appId } }
+                PillChip("Очистить", false) { chosen = emptySet() }
+            }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(shown, key = { it.appId }) { g ->
+                    val on = g.appId in chosen
+                    Row(
+                        Modifier
+                            .animateItem()
+                            .fillMaxWidth()
+                            .clickable { chosen = if (on) chosen - g.appId else chosen + g.appId }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GameImage(
+                            g.portraitUrls,
+                            Modifier
+                                .width(40.dp)
+                                .aspectRatio(600f / 900f)
+                                .clip(RoundedCornerShape(6.dp)),
+                            title = null,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(g.name, color = p.text, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(
+                                if (g.minutes == 0) "не запускал" else hoursText(g.minutes),
+                                color = p.textMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Checkbox(
+                            checked = on,
+                            onCheckedChange = { chosen = if (on) chosen - g.appId else chosen + g.appId },
+                            colors = CheckboxDefaults.colors(checkedColor = p.primary, checkmarkColor = p.onPrimary),
+                        )
+                    }
+                }
             }
         }
     }

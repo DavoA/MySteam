@@ -60,6 +60,17 @@ class Prefs(context: Context) {
     )
     val pc: StateFlow<PcSpec> = _pc
 
+    private val _pickList = MutableStateFlow(
+        (sp.getStringSet("pick_list", emptySet()) ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet(),
+    )
+    /** Games the user put into the "what to play" roulette by hand. */
+    val pickList: StateFlow<Set<Int>> = _pickList
+
+    fun setPickList(value: Set<Int>) {
+        _pickList.value = value
+        sp.edit().putStringSet("pick_list", value.map { it.toString() }.toSet()).apply()
+    }
+
     fun setTheme(value: AppThemeId) {
         _theme.value = value
         sp.edit().putString("theme", value.key).apply()
