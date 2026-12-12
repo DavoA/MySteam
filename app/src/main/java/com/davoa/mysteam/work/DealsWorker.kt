@@ -142,6 +142,26 @@ class DealsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             }
         }
 
+        // New free game on Epic
+        if (prefs.notifyEpic.value && canPush) {
+            runCatching {
+                val now2 = Graph.epic.now()
+                val seenKey = prefs.stringValue("epic_notified").split("|").toSet()
+                val fresh = now2.current.filter { it.id !in seenKey && !it.mystery }
+                if (fresh.isNotEmpty()) {
+                    val until = fresh.first().end?.atZone(java.time.ZoneId.systemDefault())
+                        ?.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm", java.util.Locale("ru")))
+                    notify(
+                        applicationContext,
+                        5001,
+                        "Epic раздаёт: " + fresh.joinToString(", ") { it.title },
+                        "Бесплатно навсегда, если забрать" + (until?.let { " до $it" } ?: ""),
+                    )
+                }
+                prefs.setStringValue("epic_notified", now2.current.joinToString("|") { it.id })
+            }
+        }
+
         // Big updates in the games you play
         if (prefs.notifyNews.value && steamId != null && key.isNotBlank()) {
             runCatching {

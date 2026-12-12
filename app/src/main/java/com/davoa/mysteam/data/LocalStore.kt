@@ -168,6 +168,49 @@ class LocalStore(context: Context) {
         _plan.value = readIntSet("plan")
     }
 
+    // ------------------------------------------------------ epic giveaways
+
+    /** Remembers every Epic giveaway the app has seen, as a backup for the history. */
+    fun recordEpic(games: List<EpicGame>) {
+        val o = root.optJSONObject("epic") ?: JSONObject().also { root.put("epic", it) }
+        var changed = false
+        games.filter { !it.mystery && it.title.isNotBlank() && it.start != null }.forEach { g ->
+            if (!o.has(g.id)) {
+                o.put(
+                    g.id,
+                    JSONObject()
+                        .put("title", g.title)
+                        .put("image", g.image ?: "")
+                        .put("link", g.link ?: "")
+                        .put("start", g.start.toString())
+                        .put("end", g.end?.toString() ?: ""),
+                )
+                changed = true
+            }
+        }
+        if (changed) save()
+    }
+
+    fun epicSeen(): List<EpicHistoryItem> {
+        val o = root.optJSONObject("epic") ?: return emptyList()
+        return o.keys().asSequence().mapNotNull { id ->
+            val g = o.optJSONObject(id) ?: return@mapNotNull null
+            EpicHistoryItem(
+                id = id,
+                title = g.optString("title"),
+                image = g.optString("image").ifBlank { null },
+                link = g.optString("link").ifBlank { null },
+                firstFree = runCatching { java.time.Instant.parse(g.optString("start")) }.getOrNull(),
+                lastFree = runCatching { java.time.Instant.parse(g.optString("end")) }.getOrNull(),
+                price = null,
+                currency = null,
+                seller = null,
+                description = "",
+                times = 1,
+            )
+        }.toList()
+    }
+
     // ----------------------------------------------------------- news seen
 
     fun newsSeen(appId: Int): Long = root.optJSONObject("news")?.optLong(appId.toString()) ?: 0L

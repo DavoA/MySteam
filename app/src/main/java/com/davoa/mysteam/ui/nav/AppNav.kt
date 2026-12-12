@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
@@ -89,6 +90,8 @@ object Routes {
     const val COMPARE = "compare/{friendId}/{appId}"
     const val YEAR = "year"
     const val LOG = "log"
+    const val EPIC = "epic"
+    const val EPIC_HISTORY = "epic_history"
     const val WELCOME = "welcome"
     const val BACKLOG = "backlog"
     const val SHELVES = "shelves"
@@ -123,6 +126,7 @@ private val TABS = listOf(
     Tab(Routes.STORE, "Магазин", Icons.Rounded.Storefront),
     Tab(Routes.SEARCH, "Поиск", Icons.Rounded.Search),
     Tab(Routes.WISHLIST, "Вишлист", Icons.Rounded.Favorite),
+    Tab(Routes.EPIC, "Epic", Icons.Rounded.Redeem),
     Tab(Routes.PROFILE, "Профиль", Icons.Rounded.Person),
 )
 private val TAB_ROUTES = TABS.map { it.route }.toSet()
@@ -322,6 +326,8 @@ fun AppRoot(shortcut: String? = null, onShortcutHandled: () -> Unit = {}) {
                     composable(Routes.CALENDAR) { NavScope(this) { CalendarScreen(nav) } }
                     composable(Routes.YEAR) { NavScope(this) { YearScreen(nav) } }
                     composable(Routes.LOG) { NavScope(this) { LogScreen(nav) } }
+                    composable(Routes.EPIC) { NavScope(this) { com.davoa.mysteam.ui.epic.EpicScreen(nav) } }
+                    composable(Routes.EPIC_HISTORY) { NavScope(this) { com.davoa.mysteam.ui.epic.EpicHistoryScreen(nav) } }
                     composable(Routes.WELCOME) { NavScope(this) { WelcomeScreen(nav) } }
                     composable(Routes.BACKLOG) { NavScope(this) { BacklogScreen(nav) } }
                     composable(Routes.SHELVES) { NavScope(this) { ShelvesScreen(nav) } }
@@ -437,7 +443,7 @@ private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
     Row(
         Modifier
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
             .shadow(18.dp, shape, ambientColor = p.primary, spotColor = p.primary)
             .clip(shape)
             .background(p.surface.copy(alpha = 0.97f))
@@ -469,7 +475,7 @@ private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
                     .clip(if (p.style.shape == com.davoa.mysteam.ui.theme.CardShape.ROUNDED) RoundedCornerShape(24.dp) else p.shape(2))
                     .background(bg)
                     .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 400f))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(tab.icon, tab.label, tint = fg, modifier = Modifier.size(22.dp))

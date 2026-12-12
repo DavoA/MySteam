@@ -248,6 +248,14 @@ class Prefs(context: Context) {
         sp.edit().putBoolean("onboarded", true).apply()
     }
 
+    private val _notifyEpic = MutableStateFlow(sp.getBoolean("notify_epic", false))
+    val notifyEpic: StateFlow<Boolean> = _notifyEpic
+
+    fun setNotifyEpic(on: Boolean) {
+        _notifyEpic.value = on
+        sp.edit().putBoolean("notify_epic", on).apply()
+    }
+
     private val _iconFollows = MutableStateFlow(sp.getBoolean("icon_follows", false))
     val iconFollows: StateFlow<Boolean> = _iconFollows
 

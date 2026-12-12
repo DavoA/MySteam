@@ -12,6 +12,8 @@ object Graph {
         private set
     lateinit var local: com.davoa.mysteam.data.LocalStore
         private set
+    lateinit var epic: com.davoa.mysteam.data.EpicApi
+        private set
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
@@ -20,5 +22,6 @@ object Graph {
         prefs = Prefs(app)
         local = com.davoa.mysteam.data.LocalStore(app)
         api = SteamApi(app, prefs)
+        epic = com.davoa.mysteam.data.EpicApi(app, prefs)
     }
 }
